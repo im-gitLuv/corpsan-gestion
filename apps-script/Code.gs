@@ -1940,12 +1940,16 @@ function civilDate(value) {
     return d;
 }
 function shiftDay(value, days) { const d = civilDate(value); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
-function firstBusinessSaturday(year) { const jan = `${year}-01-01`; return shiftDay(jan, (6 - civilDate(jan).getUTCDay() + 7) % 7); }
+// La semana 1 contiene el 1 de enero: en 2026 empieza el 27/12/2025.
+// El año semanal solo identifica semanas; los meses conservan las fechas civiles.
+function firstBusinessSaturday(year) { const jan = `${year}-01-01`; return shiftDay(jan, -((civilDate(jan).getUTCDay() + 1) % 7)); }
 function getBusinessWeek(fecha) {
     const start = shiftDay(fecha, -((civilDate(fecha).getUTCDay() + 1) % 7));
     let year = civilDate(fecha).getUTCFullYear();
     if (start < firstBusinessSaturday(year))
         year--;
+    else if (start >= firstBusinessSaturday(year + 1))
+        year++;
     const numeroSemana = 1 + Math.round((civilDate(start).getTime() - civilDate(firstBusinessSaturday(year)).getTime()) / 604800000);
     return { numeroSemana, fechaInicio: start, fechaFin: shiftDay(start, 6), año: year };
 }
@@ -2090,7 +2094,10 @@ function reportData(data, request, today) {
     civilDate(request.desde);
     civilDate(request.hasta);
     civilDate(today);
-    if (request.desde > request.hasta || request.hasta > today || request.desde < String(data.control.FechaSaldoInicial))
+    const base = String(data.control.FechaSaldoInicial);
+    // La primera semana puede empezar antes del control; no incorpora esos días a sus saldos.
+    const desde = request.modo === 'semana' && request.desde < base && request.desde === getBusinessWeek(base).fechaInicio ? base : request.desde;
+    if (desde > request.hasta || request.hasta > today || desde < base)
         throw new Error('Rango de fechas inválido');
     if (!['mes', 'semana', 'rango'].includes(request.modo))
         throw new Error('Período inválido');
@@ -2105,13 +2112,13 @@ function reportData(data, request, today) {
     if (!accounts.length || accounts.some(c => !c.Banco))
         throw new Error('No hay cuentas completas para esa selección.');
     const ids = accounts.map(c => c.Cuenta);
-    const movements = data.movimientos.filter(r => ids.includes(r.Cuenta) && r.Fecha >= request.desde && r.Fecha <= request.hasta);
+    const movements = data.movimientos.filter(r => ids.includes(r.Cuenta) && r.Fecha >= desde && r.Fecha <= request.hasta);
     if (movements.some(r => incompleteMovement(r, data)))
         throw new Error('Hay movimientos sin banco o tipo de cuenta. Corrígelos antes de emitir.');
     return { ...data, ajustes: [], movimientos: movements, cuentas: accounts.map(c => {
-            const initial = periodBalance(data, c.Cuenta, request.desde), final = accountBalance(data, c.Cuenta, request.hasta), net = movements.filter(r => r.Cuenta === c.Cuenta).reduce((s, r) => s + (r.Tipo === 'ENTRADA' ? Number(r.Monto) : -Number(r.Monto)), 0);
-            return { ...c, SaldoInicial: initial ?? '', SaldoFinalPeriodo: final ?? '', AjustePeriodo: initial === null || final === null ? 0 : roundMoney(final - initial - net), FechaSaldoInicial: request.desde };
-        }), control: { ...data.control, SaldoInicialGlobal: '', FechaSaldoInicial: request.desde, CorteHistorico: request.hasta } };
+            const initial = periodBalance(data, c.Cuenta, desde), final = accountBalance(data, c.Cuenta, request.hasta), net = movements.filter(r => r.Cuenta === c.Cuenta).reduce((s, r) => s + (r.Tipo === 'ENTRADA' ? Number(r.Monto) : -Number(r.Monto)), 0);
+            return { ...c, SaldoInicial: initial ?? '', SaldoFinalPeriodo: final ?? '', AjustePeriodo: initial === null || final === null ? 0 : roundMoney(final - initial - net), FechaSaldoInicial: desde };
+        }), control: { ...data.control, SaldoInicialGlobal: '', FechaSaldoInicial: desde, CorteHistorico: request.hasta } };
 }
 // Clasificar una transferencia nunca elimina su efecto sobre el saldo bancario.
 function isOwnTransfer(r) { return ['0001', '0002'].includes(String(r.Codigo)); }

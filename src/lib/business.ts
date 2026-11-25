@@ -8,11 +8,14 @@ export function civilDate(value: string) {
   return d;
 }
 export function shiftDay(value: string, days: number) { const d = civilDate(value); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
-export function firstBusinessSaturday(year: number) { const jan = `${year}-01-01`; return shiftDay(jan, (6 - civilDate(jan).getUTCDay() + 7) % 7); }
+// La semana 1 contiene el 1 de enero: en 2026 empieza el 27/12/2025.
+// El año semanal solo identifica semanas; los meses conservan las fechas civiles.
+export function firstBusinessSaturday(year: number) { const jan = `${year}-01-01`; return shiftDay(jan, -((civilDate(jan).getUTCDay() + 1) % 7)); }
 export function getBusinessWeek(fecha: string) {
   const start = shiftDay(fecha, -((civilDate(fecha).getUTCDay() + 1) % 7));
   let year = civilDate(fecha).getUTCFullYear();
   if (start < firstBusinessSaturday(year)) year--;
+  else if (start >= firstBusinessSaturday(year + 1)) year++;
   const numeroSemana = 1 + Math.round((civilDate(start).getTime() - civilDate(firstBusinessSaturday(year)).getTime()) / 604800000);
   return { numeroSemana, fechaInicio: start, fechaFin: shiftDay(start, 6), año: year };
 }
@@ -113,19 +116,22 @@ export interface ReportRequest { tipo: AccountKind; banco?: string; desde: strin
 export function reportData(data: FinanzasData, request: ReportRequest, today: string) {
   if (!['Personal','Jurídico'].includes(request.tipo)) throw new Error('El reporte requiere un único tipo: Personal o Jurídico.');
   civilDate(request.desde); civilDate(request.hasta); civilDate(today);
-  if(request.desde>request.hasta || request.hasta>today || request.desde<String(data.control.FechaSaldoInicial)) throw new Error('Rango de fechas inválido');
+  const base = String(data.control.FechaSaldoInicial);
+  // La primera semana puede empezar antes del control; no incorpora esos días a sus saldos.
+  const desde = request.modo === 'semana' && request.desde < base && request.desde === getBusinessWeek(base).fechaInicio ? base : request.desde;
+  if(desde>request.hasta || request.hasta>today || desde<base) throw new Error('Rango de fechas inválido');
   if(!['mes','semana','rango'].includes(request.modo)) throw new Error('Período inválido');
   if(request.modo==='mes' && (request.desde.slice(8)!=='01'||request.hasta!==monthEnd(request.desde.slice(0,7))||request.hasta>=today||request.hasta>String(data.control.CorteHistorico))) throw new Error('Elige un mes cerrado dentro del corte validado.');
   if(request.modo==='semana') { const w=getBusinessWeek(request.desde); if(w.fechaInicio!==request.desde||w.fechaFin!==request.hasta) throw new Error('La semana empresarial va de sábado a viernes.'); }
   const accounts=data.cuentas.filter(c=>accountKind(c)===request.tipo&&(!request.banco||bankName(c)===request.banco));
   if(!accounts.length || accounts.some(c=>!c.Banco)) throw new Error('No hay cuentas completas para esa selección.');
   const ids=accounts.map(c=>c.Cuenta);
-  const movements=data.movimientos.filter(r=>ids.includes(r.Cuenta)&&r.Fecha>=request.desde&&r.Fecha<=request.hasta);
+  const movements=data.movimientos.filter(r=>ids.includes(r.Cuenta)&&r.Fecha>=desde&&r.Fecha<=request.hasta);
   if(movements.some(r=>incompleteMovement(r,data))) throw new Error('Hay movimientos sin banco o tipo de cuenta. Corrígelos antes de emitir.');
   return {...data,ajustes:[],movimientos:movements,cuentas:accounts.map(c=>{
-    const initial=periodBalance(data,c.Cuenta,request.desde),final=accountBalance(data,c.Cuenta,request.hasta),net=movements.filter(r=>r.Cuenta===c.Cuenta).reduce((s,r)=>s+(r.Tipo==='ENTRADA'?Number(r.Monto):-Number(r.Monto)),0);
-    return {...c,SaldoInicial:initial??'',SaldoFinalPeriodo:final??'',AjustePeriodo:initial===null||final===null?0:roundMoney(final-initial-net),FechaSaldoInicial:request.desde};
-  }),control:{...data.control,SaldoInicialGlobal:'',FechaSaldoInicial:request.desde,CorteHistorico:request.hasta}} as FinanzasData;
+    const initial=periodBalance(data,c.Cuenta,desde),final=accountBalance(data,c.Cuenta,request.hasta),net=movements.filter(r=>r.Cuenta===c.Cuenta).reduce((s,r)=>s+(r.Tipo==='ENTRADA'?Number(r.Monto):-Number(r.Monto)),0);
+    return {...c,SaldoInicial:initial??'',SaldoFinalPeriodo:final??'',AjustePeriodo:initial===null||final===null?0:roundMoney(final-initial-net),FechaSaldoInicial:desde};
+  }),control:{...data.control,SaldoInicialGlobal:'',FechaSaldoInicial:desde,CorteHistorico:request.hasta}} as FinanzasData;
 }
 
 // Clasificar una transferencia nunca elimina su efecto sobre el saldo bancario.

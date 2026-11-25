@@ -177,3 +177,11 @@ Si algún día cambias la estructura del sheet, ajusta **en el mismo orden** `KE
 Publicación: ejecutar `npm run sync:domain`, actualizar la implementación existente de Apps Script con `apps-script/Code.gs` y publicar después la interfaz. No publicar solo la interfaz: requiere la nueva acción `fin_cuenta`. Las copias de reportes ya emitidas conservan su versión; se debe generar un nuevo reporte para obtener los totales corregidos.
 
 Validación: `npm test`, `node scripts/sync-domain.cjs --check`, `npx tsc --noEmit` y `npm run build`. Las pruebas de migración, transferencias, bancos e instalación vacía usan hojas simuladas y no escriben datos en Google.
+
+## Finanzas: base semanal 25/11/2026
+
+La semana 1 contiene el 1 de enero y va de sábado a viernes. En 2026 abarca del 27/12/2025 al 02/01/2026; la semana 2 empieza el 03/01/2026. La semana 1 de 2027 empieza el 26/12/2026. Se recalculan etiquetas y selecciones desde las fechas reales, incluidos movimientos históricos.
+
+Los meses, saldos y cierres conservan fechas civiles. El reporte de la primera semana recorta sus importes al inicio del control, 01/01/2026: los días de diciembre de 2025 no se suman a enero. El selector usa el año empresarial de la semana actual.
+
+Publicación: actualizar y publicar la implementación existente de Apps Script con apps-script/Code.gs, además de la interfaz. Ambos comparten la lógica generada por npm run sync:domain.
