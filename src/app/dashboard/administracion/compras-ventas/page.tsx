@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyValue } from "@/components/CurrencyTools";
 
 /**
  * Compras, Ventas y Declaraciones.
@@ -92,10 +93,10 @@ export default function ComprasVentasPage() {
             bancos={bancos}
             panelSuperior={
               <div className="cards">
-                <div className="card-kpi"><small>Base registrada</small><strong>{admDinero(kpiCompras.base)}</strong></div>
-                <div className="card-kpi"><small>IVA</small><strong>{admDinero(kpiCompras.iva)}</strong></div>
-                <div className="card-kpi"><small>Retenciones ISLR</small><strong>{admDinero(kpiCompras.ret)}</strong></div>
-                <div className="card-kpi"><small>Total del libro</small><strong>{admDinero(kpiCompras.total)}</strong></div>
+                <div className="card-kpi"><small>Base registrada</small><strong>{<CurrencyValue amount={kpiCompras.base} currency="VES">{admDinero(kpiCompras.base)}</CurrencyValue>}</strong></div>
+                <div className="card-kpi"><small>IVA</small><strong>{<CurrencyValue amount={kpiCompras.iva} currency="VES">{admDinero(kpiCompras.iva)}</CurrencyValue>}</strong></div>
+                <div className="card-kpi"><small>Retenciones ISLR</small><strong>{<CurrencyValue amount={kpiCompras.ret} currency="VES">{admDinero(kpiCompras.ret)}</CurrencyValue>}</strong></div>
+                <div className="card-kpi"><small>Total del libro</small><strong>{<CurrencyValue amount={kpiCompras.total} currency="VES">{admDinero(kpiCompras.total)}</CurrencyValue>}</strong></div>
               </div>
             }
           />
@@ -123,10 +124,10 @@ export default function ComprasVentasPage() {
             </div>
 
             <div className="cards">
-              <div className="card-kpi"><small>Base facturada</small><strong>{admDinero(kpiVentas.base)}</strong></div>
-              <div className="card-kpi"><small>IVA</small><strong>{admDinero(kpiVentas.iva)}</strong></div>
-              <div className="card-kpi"><small>Retención ISLR aplicada</small><strong>{admDinero(kpiVentas.ret)}</strong></div>
-              <div className="card-kpi"><small>Por cobrar</small><strong>{admDinero(kpiVentas.porCobrar)}</strong></div>
+              <div className="card-kpi"><small>Base facturada</small><strong>{<CurrencyValue amount={kpiVentas.base} currency="VES">{admDinero(kpiVentas.base)}</CurrencyValue>}</strong></div>
+              <div className="card-kpi"><small>IVA</small><strong>{<CurrencyValue amount={kpiVentas.iva} currency="VES">{admDinero(kpiVentas.iva)}</CurrencyValue>}</strong></div>
+              <div className="card-kpi"><small>Retención ISLR aplicada</small><strong>{<CurrencyValue amount={kpiVentas.ret} currency="VES">{admDinero(kpiVentas.ret)}</CurrencyValue>}</strong></div>
+              <div className="card-kpi"><small>Por cobrar</small><strong>{<CurrencyValue amount={kpiVentas.porCobrar} currency="VES">{admDinero(kpiVentas.porCobrar)}</CurrencyValue>}</strong></div>
             </div>
 
             <div className="tbl-wrap">
@@ -145,13 +146,13 @@ export default function ComprasVentasPage() {
                       <td><b>{f.Cliente || "—"}</b></td>
                       <td>{f.RIF || "—"}</td>
                       <td>{f.Factura || "—"}</td>
-                      <td>{admDinero(f.Base)}</td>
-                      <td>{admDinero(f.IVA)}</td>
-                      <td>{admDinero(f.Total)}</td>
-                      <td>{admDinero(f.RetencionISLR)}</td>
+                      <td>{<CurrencyValue amount={f.Base} currency="VES">{admDinero(f.Base)}</CurrencyValue>}</td>
+                      <td>{<CurrencyValue amount={f.IVA} currency="VES">{admDinero(f.IVA)}</CurrencyValue>}</td>
+                      <td>{<CurrencyValue amount={f.Total} currency="VES">{admDinero(f.Total)}</CurrencyValue>}</td>
+                      <td>{<CurrencyValue amount={f.RetencionISLR} currency="VES">{admDinero(f.RetencionISLR)}</CurrencyValue>}</td>
                       <td><span className={"pill " + (String(f.Cobrada ?? "NO").toUpperCase() === "SI" ? "ok" : "gr")}>{String(f.Cobrada ?? "NO").toUpperCase() === "SI" ? "Cobrada" : "Por cobrar"}</span></td>
                       <td className="col-sec">{f.FechaCobro || "—"}</td>
-                      <td className="col-sec">{admDinero(f.Saldo)}</td>
+                      <td className="col-sec">{<CurrencyValue amount={f.Saldo} currency="VES">{admDinero(f.Saldo)}</CurrencyValue>}</td>
                     </tr>
                   ))}
                 </tbody>

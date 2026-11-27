@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyValue } from "@/components/CurrencyTools";
 
 /**
  * Módulo genérico de Gestión Administrativa: tabla + búsqueda + modal de
@@ -159,7 +160,7 @@ function celdaPorDefecto(c: AdmCampo, f: AdmRow): ReactNode {
     const n = Number(v);
     if (!Number.isFinite(n) || n === 0) return "—";
     const dinero = ["Monto", "Total", "Base", "Prima", "Saldo", "Neto", "Retencion", "PorCobrar", "MontoCobrado", "Anticipos", "Cobrado", "MontoAsegurado", "MontoDeclarado"].includes(c.key);
-    return dinero ? admDinero(n) : String(n);
+    return dinero ? <CurrencyValue amount={n} currency={f.Moneda === "USD" ? "USD" : "VES"}>{admDinero(n)}</CurrencyValue> : String(n);
   }
   const s = String(v ?? "");
   return s || "—";

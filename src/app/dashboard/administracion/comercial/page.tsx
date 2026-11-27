@@ -8,6 +8,7 @@
  *  · Cuentas por cobrar: resumen de facturas pendientes y saldos de OT.
  */
 import { useMemo, useState } from "react";
+import { CurrencyValue } from "@/components/CurrencyTools";
 import { m, useReducedMotion } from "motion/react";
 import SlideTabs from "@/components/SlideTabs";
 import AdmModule from "@/components/AdmModule";
@@ -37,7 +38,9 @@ export default function ComercialPage() {
   const kpiCotizaciones = useMemo(() => {
     const delAnio = cotizaciones.filter((c) => String(c.Fecha ?? "").startsWith(anio) && !["Anulada", "Rechazada"].includes(String(c.Estatus ?? "")));
     const aprobadas = delAnio.filter((c) => String(c.Estatus ?? "") === "Aprobada");
-    return { emitidas: delAnio.length, monto: delAnio.reduce((s, c) => s + numero(c.Monto), 0), aprobadas: aprobadas.length };
+    const montos = { USD: 0, Bs: 0, pendiente: 0 };
+    delAnio.forEach(c => { const moneda = c.Moneda === 'USD' ? 'USD' : c.Moneda === 'Bs' ? 'Bs' : 'pendiente'; montos[moneda] += numero(c.Monto); });
+    return { emitidas: delAnio.length, montos, aprobadas: aprobadas.length };
   }, [cotizaciones, anio]);
 
   const kpiOrdenes = useMemo(() => {
@@ -102,7 +105,7 @@ export default function ComercialPage() {
             panelSuperior={
               <div className="cards">
                 <div className="card-kpi"><small>Cotizaciones {anio}</small><strong>{kpiCotizaciones.emitidas}</strong></div>
-                <div className="card-kpi"><small>Monto cotizado</small><strong>{admDinero(kpiCotizaciones.monto)}</strong></div>
+                <div className="card-kpi"><small>Monto cotizado por moneda</small><strong><CurrencyValue amount={kpiCotizaciones.montos.USD} currency="USD">USD {admDinero(kpiCotizaciones.montos.USD)}</CurrencyValue></strong><strong><CurrencyValue amount={kpiCotizaciones.montos.Bs}>Bs {admDinero(kpiCotizaciones.montos.Bs)}</CurrencyValue></strong>{kpiCotizaciones.montos.pendiente !== 0 && <p>Sin moneda indicada: {admDinero(kpiCotizaciones.montos.pendiente)}</p>}</div>
                 <div className="card-kpi"><small>Aprobadas</small><strong>{kpiCotizaciones.aprobadas}</strong></div>
               </div>
             }
@@ -121,9 +124,9 @@ export default function ComercialPage() {
               <>
                 <div className="cards">
                   <div className="card-kpi"><small>OT activas</small><strong>{kpiOrdenes.activas}</strong></div>
-                  <div className="card-kpi"><small>Monto total</small><strong>{admDinero(kpiOrdenes.monto)}</strong></div>
-                  <div className="card-kpi"><small>Cobrado</small><strong>{admDinero(kpiOrdenes.cobrado)}</strong></div>
-                  <div className="card-kpi"><small>Por cobrar</small><strong>{admDinero(kpiOrdenes.porCobrar)}</strong></div>
+                  <div className="card-kpi"><small>Monto total</small><strong>{<CurrencyValue amount={kpiOrdenes.monto}>{admDinero(kpiOrdenes.monto)}</CurrencyValue>}</strong></div>
+                  <div className="card-kpi"><small>Cobrado</small><strong>{<CurrencyValue amount={kpiOrdenes.cobrado}>{admDinero(kpiOrdenes.cobrado)}</CurrencyValue>}</strong></div>
+                  <div className="card-kpi"><small>Por cobrar</small><strong>{<CurrencyValue amount={kpiOrdenes.porCobrar}>{admDinero(kpiOrdenes.porCobrar)}</CurrencyValue>}</strong></div>
                 </div>
                 <Cronograma filas={ordenes} hoy={hoy} />
               </>
@@ -140,10 +143,10 @@ export default function ComercialPage() {
               </div>
             </div>
             <div className="cards">
-              <div className="card-kpi"><small>Total por cobrar</small><strong>{admDinero(totalPorCobrar)}</strong></div>
+              <div className="card-kpi"><small>Total por cobrar</small><strong>{<CurrencyValue amount={totalPorCobrar}>{admDinero(totalPorCobrar)}</CurrencyValue>}</strong></div>
               <div className="card-kpi"><small>Facturas pendientes</small><strong>{porCobrarFacturas.length}</strong></div>
-              <div className="card-kpi"><small>Saldo en facturas</small><strong>{admDinero(porCobrarFacturas.reduce((s, f) => s + numero(f.Saldo), 0))}</strong></div>
-              <div className="card-kpi"><small>Saldo en órdenes</small><strong>{admDinero(porCobrarOrdenes.reduce((s, o) => s + numero(o.PorCobrar), 0))}</strong></div>
+              <div className="card-kpi"><small>Saldo en facturas</small><strong>{<CurrencyValue amount={porCobrarFacturas.reduce((s, f) => s + numero(f.Saldo), 0)}>{admDinero(porCobrarFacturas.reduce((s, f) => s + numero(f.Saldo), 0))}</CurrencyValue>}</strong></div>
+              <div className="card-kpi"><small>Saldo en órdenes</small><strong>{<CurrencyValue amount={porCobrarOrdenes.reduce((s, o) => s + numero(o.PorCobrar), 0)}>{admDinero(porCobrarOrdenes.reduce((s, o) => s + numero(o.PorCobrar), 0))}</CurrencyValue>}</strong></div>
             </div>
 
             <div className="tbl-wrap">
@@ -159,9 +162,9 @@ export default function ComercialPage() {
                       <td><b>{f.Factura || f.ID}</b></td>
                       <td>{f.Cliente || "—"}</td>
                       <td>{f.Concepto || "—"}</td>
-                      <td>{admDinero(f.Total)}</td>
-                      <td>{admDinero(f.MontoCobrado)}</td>
-                      <td><b>{admDinero(f.Saldo)}</b></td>
+                      <td>{<CurrencyValue amount={f.Total}>{admDinero(f.Total)}</CurrencyValue>}</td>
+                      <td>{<CurrencyValue amount={f.MontoCobrado}>{admDinero(f.MontoCobrado)}</CurrencyValue>}</td>
+                      <td><b>{<CurrencyValue amount={f.Saldo}>{admDinero(f.Saldo)}</CurrencyValue>}</b></td>
                     </tr>
                   ))}
                   {porCobrarOrdenes.map((o) => (
@@ -170,9 +173,9 @@ export default function ComercialPage() {
                       <td><b>{o.ID}</b></td>
                       <td>{o.Cliente || "—"}</td>
                       <td>{o.Concepto || "—"}</td>
-                      <td>{admDinero(o.Monto)}</td>
-                      <td>{admDinero(o.Cobrado)}</td>
-                      <td><b>{admDinero(o.PorCobrar)}</b></td>
+                      <td>{<CurrencyValue amount={o.Monto}>{admDinero(o.Monto)}</CurrencyValue>}</td>
+                      <td>{<CurrencyValue amount={o.Cobrado}>{admDinero(o.Cobrado)}</CurrencyValue>}</td>
+                      <td><b>{<CurrencyValue amount={o.PorCobrar}>{admDinero(o.PorCobrar)}</CurrencyValue>}</b></td>
                     </tr>
                   ))}
                 </tbody>

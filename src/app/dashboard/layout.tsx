@@ -12,6 +12,7 @@ import { Ic, Icons } from "@/components/icons";
 import { useAuth } from "@/lib/auth";
 import { useData } from "@/lib/store";
 import { DataProvider } from "@/lib/store";
+import { CurrencyProvider } from "@/components/CurrencyTools";
 
 function SideLink({ href, active, icon, children }: { href: string; active: boolean; icon: string[]; children: React.ReactNode }) {
   const reduceMotion = useReducedMotion();
@@ -128,6 +129,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <DataProvider>
+      <CurrencyProvider>
       <LazyMotion features={domMax}>
       <div className="app-shell">
         <Sidebar />
@@ -137,6 +139,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
       </LazyMotion>
+      </CurrencyProvider>
     </DataProvider>
   );
 }

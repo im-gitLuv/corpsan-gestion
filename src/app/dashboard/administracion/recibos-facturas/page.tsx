@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyValue } from "@/components/CurrencyTools";
 
 /**
  * Recibos y Facturación.
@@ -105,9 +106,9 @@ export default function RecibosFacturasPage() {
               <>
                 <div className="cards">
                   <div className="card-kpi"><small>Recibos emitidos</small><strong>{kpiRecibos.cantidad}</strong></div>
-                  <div className="card-kpi"><small>Monto total</small><strong>{admDinero(kpiRecibos.monto)}</strong></div>
-                  <div className="card-kpi"><small>Retenciones ISLR</small><strong>{admDinero(kpiRecibos.retencion)}</strong></div>
-                  <div className="card-kpi"><small>Neto pagado</small><strong>{admDinero(kpiRecibos.neto)}</strong></div>
+                  <div className="card-kpi"><small>Monto total</small><strong>{<CurrencyValue amount={kpiRecibos.monto} currency="VES">{admDinero(kpiRecibos.monto)}</CurrencyValue>}</strong></div>
+                  <div className="card-kpi"><small>Retenciones ISLR</small><strong>{<CurrencyValue amount={kpiRecibos.retencion} currency="VES">{admDinero(kpiRecibos.retencion)}</CurrencyValue>}</strong></div>
+                  <div className="card-kpi"><small>Neto pagado</small><strong>{<CurrencyValue amount={kpiRecibos.neto} currency="VES">{admDinero(kpiRecibos.neto)}</CurrencyValue>}</strong></div>
                 </div>
                 <div className="adm-alertas">
                   <h5>Consulta de RIF · SENIAT</h5>
@@ -135,10 +136,10 @@ export default function RecibosFacturasPage() {
             busqueda="Buscar por cliente, factura, OT…"
             panelSuperior={
               <div className="cards">
-                <div className="card-kpi"><small>Total facturado</small><strong>{admDinero(kpiFacturas.total)}</strong></div>
-                <div className="card-kpi"><small>Cobrado</small><strong>{admDinero(kpiFacturas.cobrado)}</strong></div>
-                <div className="card-kpi"><small>Por cobrar</small><strong>{admDinero(kpiFacturas.porCobrar)}</strong></div>
-                <div className="card-kpi"><small>Cobrado este mes</small><strong>{admDinero(kpiFacturas.cobradoMes)}</strong></div>
+                <div className="card-kpi"><small>Total facturado</small><strong>{<CurrencyValue amount={kpiFacturas.total} currency="VES">{admDinero(kpiFacturas.total)}</CurrencyValue>}</strong></div>
+                <div className="card-kpi"><small>Cobrado</small><strong>{<CurrencyValue amount={kpiFacturas.cobrado} currency="VES">{admDinero(kpiFacturas.cobrado)}</CurrencyValue>}</strong></div>
+                <div className="card-kpi"><small>Por cobrar</small><strong>{<CurrencyValue amount={kpiFacturas.porCobrar} currency="VES">{admDinero(kpiFacturas.porCobrar)}</CurrencyValue>}</strong></div>
+                <div className="card-kpi"><small>Cobrado este mes</small><strong>{<CurrencyValue amount={kpiFacturas.cobradoMes} currency="VES">{admDinero(kpiFacturas.cobradoMes)}</CurrencyValue>}</strong></div>
               </div>
             }
           />
@@ -211,10 +212,10 @@ function PagosSemanales({ api, user, conn }: { api: ReturnType<typeof useAdm>; u
       {error && <p className="adm-notice error" role="alert">{error} <button className="adm-texto-accion" onClick={() => void cargar()}>Reintentar</button></p>}
 
       <div className="cards">
-        <div className="card-kpi"><small>Anticipo semana 1</small><strong>{admDinero(totales.s1)}</strong></div>
-        <div className="card-kpi"><small>Anticipo semana 2</small><strong>{admDinero(totales.s2)}</strong></div>
-        <div className="card-kpi"><small>Anticipo semana 3</small><strong>{admDinero(totales.s3)}</strong></div>
-        <div className="card-kpi"><small>Anticipo semana 4</small><strong>{admDinero(totales.s4)}</strong></div>
+        <div className="card-kpi"><small>Anticipo semana 1</small><strong>{<CurrencyValue amount={totales.s1} currency="VES">{admDinero(totales.s1)}</CurrencyValue>}</strong></div>
+        <div className="card-kpi"><small>Anticipo semana 2</small><strong>{<CurrencyValue amount={totales.s2} currency="VES">{admDinero(totales.s2)}</CurrencyValue>}</strong></div>
+        <div className="card-kpi"><small>Anticipo semana 3</small><strong>{<CurrencyValue amount={totales.s3} currency="VES">{admDinero(totales.s3)}</CurrencyValue>}</strong></div>
+        <div className="card-kpi"><small>Anticipo semana 4</small><strong>{<CurrencyValue amount={totales.s4} currency="VES">{admDinero(totales.s4)}</CurrencyValue>}</strong></div>
       </div>
 
       <div className="tbl-wrap">
@@ -236,22 +237,22 @@ function PagosSemanales({ api, user, conn }: { api: ReturnType<typeof useAdm>; u
                   <td>{p.Cedula || "—"}</td>
                   <td className="col-sec">{p.Banco || "—"}</td>
                   <td className="col-sec">{p.Cuenta || "—"}</td>
-                  <td>{admDinero(p.AnticipoS1)}</td>
-                  <td>{admDinero(p.AnticipoS2)}</td>
-                  <td>{admDinero(p.AnticipoS3)}</td>
-                  <td>{admDinero(p.AnticipoS4)}</td>
-                  <td><b>{admDinero(total)}</b></td>
+                  <td>{<CurrencyValue amount={p.AnticipoS1} currency="VES">{admDinero(p.AnticipoS1)}</CurrencyValue>}</td>
+                  <td>{<CurrencyValue amount={p.AnticipoS2} currency="VES">{admDinero(p.AnticipoS2)}</CurrencyValue>}</td>
+                  <td>{<CurrencyValue amount={p.AnticipoS3} currency="VES">{admDinero(p.AnticipoS3)}</CurrencyValue>}</td>
+                  <td>{<CurrencyValue amount={p.AnticipoS4} currency="VES">{admDinero(p.AnticipoS4)}</CurrencyValue>}</td>
+                  <td><b>{<CurrencyValue amount={total} currency="VES">{admDinero(total)}</CurrencyValue>}</b></td>
                 </tr>
               );
             })}
             {delMes.length > 0 && (
               <tr style={{ background: "#FFFBEF" }}>
                 <td colSpan={4}><b>Total del mes</b></td>
-                <td><b>{admDinero(totales.s1)}</b></td>
-                <td><b>{admDinero(totales.s2)}</b></td>
-                <td><b>{admDinero(totales.s3)}</b></td>
-                <td><b>{admDinero(totales.s4)}</b></td>
-                <td><b>{admDinero(totales.total)}</b></td>
+                <td><b>{<CurrencyValue amount={totales.s1} currency="VES">{admDinero(totales.s1)}</CurrencyValue>}</b></td>
+                <td><b>{<CurrencyValue amount={totales.s2} currency="VES">{admDinero(totales.s2)}</CurrencyValue>}</b></td>
+                <td><b>{<CurrencyValue amount={totales.s3} currency="VES">{admDinero(totales.s3)}</CurrencyValue>}</b></td>
+                <td><b>{<CurrencyValue amount={totales.s4} currency="VES">{admDinero(totales.s4)}</CurrencyValue>}</b></td>
+                <td><b>{<CurrencyValue amount={totales.total} currency="VES">{admDinero(totales.total)}</CurrencyValue>}</b></td>
               </tr>
             )}
           </tbody>
@@ -267,13 +268,13 @@ function PagosSemanales({ api, user, conn }: { api: ReturnType<typeof useAdm>; u
             return (
               <div key={String(r.ID)} className="adm-alerta-fila ok">
                 <span><b>{r.Nombre} · {r.Concepto}</b><small>Referencia: {r.Referencia || "—"} · {r.Banco || "—"}</small></span>
-                <span className="pill wa">Retención {admDinero(calc.Retencion)}</span>
-                <small>Neto {admDinero(calc.Neto)}</small>
+                <span className="pill wa">Retención {<CurrencyValue amount={calc.Retencion} currency="VES">{admDinero(calc.Retencion)}</CurrencyValue>}</span>
+                <small>Neto {<CurrencyValue amount={calc.Neto} currency="VES">{admDinero(calc.Neto)}</CurrencyValue>}</small>
               </div>
             );
           })}
         </div>
-        <p className="tiny" style={{ marginTop: 10 }}>Neto de recibos del mes: <b>{admDinero(netoRecibos)}</b> · desembolso semanal total: <b>{admDinero(totales.total)}</b>{conn === "demo" ? " (datos locales)" : ""}.</p>
+        <p className="tiny" style={{ marginTop: 10 }}>Neto de recibos del mes: <b>{<CurrencyValue amount={netoRecibos} currency="VES">{admDinero(netoRecibos)}</CurrencyValue>}</b> · desembolso semanal total: <b>{<CurrencyValue amount={totales.total} currency="VES">{admDinero(totales.total)}</CurrencyValue>}</b>{conn === "demo" ? " (datos locales)" : ""}.</p>
       </div>
     </section>
   );

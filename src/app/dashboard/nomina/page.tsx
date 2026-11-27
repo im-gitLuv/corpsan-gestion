@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyValue } from "@/components/CurrencyTools";
 
 /**
  * Nómina y Pagos — flujo mensual:
@@ -311,10 +312,10 @@ export default function Nomina() {
                 <td><b>{p.Nombre}</b><small style={{ display: "block" }}>{p.EstadoLaboral}</small></td>
                 <td>{p.Cedula}</td>
                 <td>{p.Cargo}</td>
-                <td>{fmtBs(Number(p.SalarioIntegralUSD) || 0)}</td>
+                <td>{<CurrencyValue amount={Number(p.SalarioIntegralUSD) || 0} currency="USD">{fmtBs(Number(p.SalarioIntegralUSD) || 0)}</CurrencyValue>}</td>
                 <td>{p.TasaBCV}</td>
-                <td><b>{fmtBs(Number(p.NetoBs) || 0)}</b></td>
-                <td><b>{fmtBs(Number(p.NetoUSD) || 0)}</b></td>
+                <td><b>{<CurrencyValue amount={Number(p.NetoBs) || 0} currency="VES">{fmtBs(Number(p.NetoBs) || 0)}</CurrencyValue>}</b></td>
+                <td><b>{<CurrencyValue amount={Number(p.NetoUSD) || 0} currency="USD">{fmtBs(Number(p.NetoUSD) || 0)}</CurrencyValue>}</b></td>
                 <td>
                   <span className={"pill " + (String(p.Estado).toLowerCase() === "validado" || String(p.Estado).toLowerCase() === "pagado" ? "ok" : "wa")}>
                     {p.Estado || "Calculado"}
@@ -347,13 +348,13 @@ export default function Nomina() {
           <h3>Resumen de {mesNombre(periodo)}</h3>
           <div className="cards trio" style={{ marginBottom: 0 }}>
             <div className="card-kpi"><small>Pagos del mes</small><strong>{pagosDelGrupo.length}</strong></div>
-            <div className="card-kpi"><small>Nómina neta (Bs)</small><strong>{fmtBs(totalBs)}</strong></div>
-            <div className="card-kpi"><small>Nómina neta (USD)</small><strong>{fmtBs(totalUsd)}</strong></div>
+            <div className="card-kpi"><small>Nómina neta (Bs)</small><strong>{<CurrencyValue amount={totalBs} currency="VES">{fmtBs(totalBs)}</CurrencyValue>}</strong></div>
+            <div className="card-kpi"><small>Nómina neta (USD)</small><strong>{<CurrencyValue amount={totalUsd} currency="USD">{fmtBs(totalUsd)}</CurrencyValue>}</strong></div>
           </div>
           {hayAnticiposSemana && (
             <p className="tiny" style={{ marginTop: 14, marginBottom: 0 }}>
               Anticipos por semana: {anticiposSemana.map((v, i) => `Semana ${i + 1}: Bs ${fmtBs(v)}`).join(" · ")}
-              <b> · Total: Bs {fmtBs(anticiposSemana.reduce((s, v) => s + v, 0))}</b>
+              <b> · Total: Bs {<CurrencyValue amount={anticiposSemana.reduce((s, v) => s + v, 0)} currency="VES">{fmtBs(anticiposSemana.reduce((s, v) => s + v, 0))}</CurrencyValue>}</b>
             </p>
           )}
           <div style={{ marginTop: 18 }}>
@@ -361,7 +362,7 @@ export default function Nomina() {
               <div className="bar-row" key={p.ID}>
                 <span className="bar-label">{p.Nombre}</span>
                 <div className="bar-track"><div className="bar" style={{ width: Math.round((Number(p.NetoBs) || 0) / maxBs * 100) + "%" }}></div></div>
-                <span className="bar-val">{fmtBs(Number(p.NetoBs) || 0)}</span>
+                <span className="bar-val">{<CurrencyValue amount={Number(p.NetoBs) || 0} currency="VES">{fmtBs(Number(p.NetoBs) || 0)}</CurrencyValue>}</span>
               </div>
             ))}
           </div>
@@ -464,8 +465,8 @@ function ResumenDesembolso({ pagos, anio }: { pagos: Pago[]; anio: string }) {
         ) : (<>
           <div className="cards trio" style={{ marginBottom: 18 }}>
             <div className="card-kpi"><small>Pagos de {anio}</small><strong>{anualPagos}</strong></div>
-            <div className="card-kpi"><small>Desembolso anual (Bs)</small><strong>{fmtBs(anualBs)}</strong></div>
-            <div className="card-kpi"><small>Desembolso anual (USD)</small><strong>{fmtBs(anualUsd)}</strong></div>
+            <div className="card-kpi"><small>Desembolso anual (Bs)</small><strong>{<CurrencyValue amount={anualBs} currency="VES">{fmtBs(anualBs)}</CurrencyValue>}</strong></div>
+            <div className="card-kpi"><small>Desembolso anual (USD)</small><strong>{<CurrencyValue amount={anualUsd} currency="USD">{fmtBs(anualUsd)}</CurrencyValue>}</strong></div>
           </div>
           <SlideTabs
             className="tabs resumen-tabs"
@@ -488,9 +489,9 @@ function ResumenDesembolso({ pagos, anio }: { pagos: Pago[]; anio: string }) {
                       <td><b>{mesNombre(mes)}</b><small style={{ display: "block" }}>{mes}</small></td>
                       <td>{list.length}</td>
                       <td>{tasaMes(list)}</td>
-                      <td>{fmtBs(list.reduce((s, p) => s + totalAnticipos(p), 0))}</td>
-                      <td><b>{fmtBs(suma(list, "NetoBs"))}</b></td>
-                      <td>{fmtBs(suma(list, "NetoUSD"))}</td>
+                      <td>{<CurrencyValue amount={list.reduce((s, p) => s + totalAnticipos(p), 0)} currency="VES">{fmtBs(list.reduce((s, p) => s + totalAnticipos(p), 0))}</CurrencyValue>}</td>
+                      <td><b>{<CurrencyValue amount={suma(list, "NetoBs")} currency="VES">{fmtBs(suma(list, "NetoBs"))}</CurrencyValue>}</b></td>
+                      <td>{<CurrencyValue amount={suma(list, "NetoUSD")} currency="USD">{fmtBs(suma(list, "NetoUSD"))}</CurrencyValue>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -503,7 +504,7 @@ function ResumenDesembolso({ pagos, anio }: { pagos: Pago[]; anio: string }) {
                   <div className="bar-row annual" key={mes}>
                     <span className="bar-label">{mesNombre(mes)}</span>
                     <div className="bar-track"><div className="bar" style={{ width: Math.round(bs / maxMesBs * 100) + "%" }}></div></div>
-                    <span className="bar-val">{fmtBs(bs)}</span>
+                    <span className="bar-val">{<CurrencyValue amount={bs} currency="VES">{fmtBs(bs)}</CurrencyValue>}</span>
                   </div>
                 );
               })}
@@ -523,9 +524,9 @@ function ResumenDesembolso({ pagos, anio }: { pagos: Pago[]; anio: string }) {
                     <tr key={persona.cedula}>
                       <td><b>{persona.nombre}</b><small style={{ display: "block" }}>{persona.cedula}</small></td>
                       <td>{persona.pagos}</td>
-                      {persona.trim.map((bs, i) => <td key={i} className={bs ? "" : "col-num-cero"}>{bs ? fmtBs(bs) : "—"}</td>)}
-                      <td><b>{fmtBs(persona.totalBs)}</b></td>
-                      <td>{fmtBs(persona.totalUsd)}</td>
+                      {persona.trim.map((bs, i) => <td key={i} className={bs ? "" : "col-num-cero"}>{bs ? <CurrencyValue amount={bs} currency="VES">{fmtBs(bs)}</CurrencyValue> : "—"}</td>)}
+                      <td><b>{<CurrencyValue amount={persona.totalBs} currency="VES">{fmtBs(persona.totalBs)}</CurrencyValue>}</b></td>
+                      <td>{<CurrencyValue amount={persona.totalUsd} currency="USD">{fmtBs(persona.totalUsd)}</CurrencyValue>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -565,7 +566,7 @@ function ResumenDesembolso({ pagos, anio }: { pagos: Pago[]; anio: string }) {
                     {conceptos.filas.map(({ concepto, monto }) => (
                       <tr key={concepto}>
                         <td>{concepto}</td>
-                        <td><b>{fmtBs(monto)}</b></td>
+                        <td><b>{<CurrencyValue amount={monto} currency="VES">{fmtBs(monto)}</CurrencyValue>}</b></td>
                         <td>{anualBs ? (monto / conceptos.filas.reduce((s, f) => s + f.monto, 0) * 100).toFixed(1) + " %" : "—"}</td>
                       </tr>
                     ))}
@@ -736,7 +737,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
               {P("Prima por Responsabilidad %", "PctResp", true)}{P("Prima por Representación %", "PctRepr", true)}{P("Prima por Antigüedad %", "PctAntig", true)}
             </>}
           </div>
-          {trabajador && <p className="tiny">Base: sueldo mensual {fmtBs(Number(trabajador.sueldoMensual) || 0)} + alimentación {fmtBs(Number(trabajador.bonoAlimentacion) || 0)} + ayuda {fmtBs(Number(trabajador.ayudaUnica) || 0)} + comisiones, bono vacacional y otros.</p>}
+          {trabajador && <p className="tiny">Base: sueldo mensual {<CurrencyValue amount={Number(trabajador.sueldoMensual) || 0} currency="USD">{fmtBs(Number(trabajador.sueldoMensual) || 0)}</CurrencyValue>} + alimentación {<CurrencyValue amount={Number(trabajador.bonoAlimentacion) || 0} currency="USD">{fmtBs(Number(trabajador.bonoAlimentacion) || 0)}</CurrencyValue>} + ayuda {<CurrencyValue amount={Number(trabajador.ayudaUnica) || 0} currency="USD">{fmtBs(Number(trabajador.ayudaUnica) || 0)}</CurrencyValue>} + comisiones, bono vacacional y otros.</p>}
         </div>
 
         <div className="form-section">

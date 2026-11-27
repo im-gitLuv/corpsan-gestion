@@ -1,0 +1,11 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),ts=require('typescript');
+const ctx={exports:{},Date,Intl,Number,Error};vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/exchange.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,ctx);
+const x=ctx.exports;
+const html='<div id="euro"><strong>1.012,21844036</strong></div><div id="dolar"><strong>922,56370000</strong></div><span class="date-display-single" content="2026-11-25T00:00:00-04:00">Miércoles</span>';
+const q=x.parseBcvHtml(html,'2026-11-25T12:00:00Z');assert.equal(q.rate,'922.56370000');assert.equal(q.valueDate,'2026-11-25');
+assert.throws(()=>x.parseBcvHtml('<strong>500</strong>'));assert.equal(x.validRate({...q,valueDate:'2026-99-99'}),false);assert.equal(x.validRate({...q,rate:'0'}),false);assert.equal(x.validRate({...q,source:'https://fake.example'}),false);
+assert.equal(x.selectRate([q,{...q,valueDate:'2026-11-26'}],'2026-11-25').valueDate,'2026-11-25');assert.equal(x.selectRate([{...q,valueDate:'2026-11-26'}],'2026-11-25'),null);
+assert.equal(x.caracasDate(new Date('2026-11-26T02:00:00Z')),'2026-11-25');assert.equal(x.convertCurrency(2,'USD',q.rate),1845.1274);assert.equal(x.convertCurrency(1845.1274,'VES',q.rate),2);assert.throws(()=>x.convertCurrency(1,'USD','0'));
+assert.equal(x.parseAmount('1.234,56'),1234.56);assert.equal(x.parseAmount('1234.56'),1234.56);assert.equal(x.parseAmount('abc'),null);assert.equal(x.parseAmount(''),null);
+assert.equal(x.calculate('(250+75)*2'),650);assert.equal(x.calculate('-2+3×4'),10);assert.equal(x.calculate('10,5/2'),5.25);assert.throws(()=>x.calculate('1/0'));assert.throws(()=>x.calculate('2+'));assert.throws(()=>x.calculate('alert(1)'));assert.throws(()=>x.calculate('1..2'));
+console.log('BCV: parser, vigencia Caracas, conversiones y calculadora verificados.');

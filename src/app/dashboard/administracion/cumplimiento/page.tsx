@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyValue } from "@/components/CurrencyTools";
 
 /**
  * Pólizas, Solvencias y Certificaciones.
@@ -96,7 +97,7 @@ export default function CumplimientoPage() {
                   <div className="card-kpi"><small>Vigentes</small><strong>{resumen.vigentes}</strong></div>
                   <div className="card-kpi"><small>Por vencer</small><strong>{resumen.porVencer.length}</strong></div>
                   <div className="card-kpi"><small>Vencidas</small><strong>{resumen.vencidas.length}</strong></div>
-                  <div className="card-kpi"><small>Prima total</small><strong>{admDinero(polizas.reduce((s, p) => s + (Number(p.Prima) || 0), 0))}</strong></div>
+                  <div className="card-kpi"><small>Prima total</small><strong>{<CurrencyValue amount={polizas.reduce((s, p) => s + (Number(p.Prima) || 0), 0)} currency="VES">{admDinero(polizas.reduce((s, p) => s + (Number(p.Prima) || 0), 0))}</CurrencyValue>}</strong></div>
                 </div>
                 {panelVencimientos}
               </>

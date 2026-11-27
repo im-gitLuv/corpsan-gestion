@@ -4,6 +4,7 @@
 # next.js
 /.next/
 /.next-dev/
+/.next-verify/
 /out/
 
 # producción

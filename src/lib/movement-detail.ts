@@ -16,7 +16,7 @@ export function filterMovementDetail(data:FinanzasData, rows:Movimiento[], filte
   if(filters.method&&paymentMethod(r.Metodo)!==filters.method)return false;
   if(filters.party&&(r.Contraparte?.trim()||'Sin contraparte')!==filters.party)return false;
   if(filters.status&&normalizedText(r.Conciliado)!==filters.status)return false;
-  const text=normalizedText([r.Fecha,r.Concepto,r.Contraparte,r.Referencia,r.Factura,r.Codigo,categories.get(r.Codigo),bankName(account),accountKind(account)].join(' '));
+  const text=normalizedText([r.Fecha,r.Concepto,r.Contraparte,r.Referencia,r.Factura,r.Codigo,r.Metodo,paymentMethod(r.Metodo),categories.get(r.Codigo),bankName(account),accountKind(account)].join(' '));
   return terms.every(term=>text.includes(term));
  });
 }

@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyValue } from "@/components/CurrencyTools";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -19,7 +20,7 @@ import SlideTabs from "@/components/SlideTabs";
 
 const todayCaracas = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Caracas" });
 const monthLabel = (p: string) => new Date(`${p}-02T12:00:00Z`).toLocaleDateString("es-VE", { month: "long", year: "numeric", timeZone: "UTC" });
-const money = (n: number) => `Bs ${montoFin(n)}`;
+const money = (n: number) => <CurrencyValue amount={n}>Bs {montoFin(n)}</CurrencyValue>;
 
 function birthdays(rows: Empleado[], today: string) {
   const year = Number(today.slice(0, 4)), now = new Date(`${today}T12:00:00Z`);
@@ -145,7 +146,7 @@ export default function Resumen() {
         <Link href="/dashboard/administracion/recibos-facturas" className="overview-small-card">
           <span className="overview-icon"><Ic d={Icons.wallet}/></span>
           <span>Facturas por cobrar</span>
-          <strong>{adminRes ? admDinero(adminRes.facturas.porCobrar) : "—"}</strong>
+          <strong>{adminRes ? <CurrencyValue amount={adminRes.facturas.porCobrar} currency="VES">{admDinero(adminRes.facturas.porCobrar)}</CurrencyValue> : "—"}</strong>
           <small>{adminRes ? `${adminRes.facturas.cantidad} pendiente(s)` : "—"} ↗</small>
         </Link>
       </div>

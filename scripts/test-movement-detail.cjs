@@ -1,6 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict'),ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const modules={};
 function load(file){
+ if(file.endsWith('.css.tsx'))return {};
  if(modules[file])return modules[file].exports;
  const mod={exports:{}};modules[file]=mod;
  const source=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText;
@@ -19,6 +20,7 @@ assert.deepEqual(ids(find({party:'Sin contraparte'})),['legal']);
 assert.deepEqual(ids(find({account:'legal',category:'0002'})),['transfer-out']);
 assert.equal(find({account:'personal',kind:'Jurídico'}).length,0);
 assert.equal(find({query:'F-45'}).length,5);
+assert.equal(find({query:'pago movil'}).length,5);
 assert.equal(find({query:'Origen privado'}).length,0);
 assert.deepEqual(ids(find({query:'MANTENIMIENTO'})),['expense']);
 assert.equal(find({query:'REF123'}).length,0);

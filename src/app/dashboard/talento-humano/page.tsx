@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyValue } from "@/components/CurrencyTools";
 
 /**
  * Gestión de Talento Humano: tabla del personal (activo/inactivo) con búsqueda,
@@ -131,7 +132,7 @@ export default function TalentoHumano() {
                   <td className="col-sec">{r.tipoNomina ?? ""}</td>
                   <td className="col-sec">{fmtFecha(r.ingresoReal)}</td>
                   {hoja === "inactivos" && <td className="col-sec">{fmtFecha(r.fechaCese)}</td>}
-                  <td>{fmtUsd(r.sueldoMensual)}</td>
+                  <td>{<CurrencyValue amount={r.sueldoMensual} currency="USD">{fmtUsd(r.sueldoMensual)}</CurrencyValue>}</td>
                   <td>
                     <span className={"pill " + (okDocs === totalDocs ? "ok" : okDocs > 0 ? "wa" : "gr")}>
                       {okDocs}/{totalDocs}
