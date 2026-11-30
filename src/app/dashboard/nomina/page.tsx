@@ -14,6 +14,7 @@ import Link from "next/link";
 import { Ic, Icons } from "@/components/icons";
 import { useToast } from "@/components/Toaster";
 import { MonthPicker } from "@/components/MonthPicker";
+import NumberInput from "@/components/NumberInput";
 import NominaSkeleton from "@/components/NominaSkeleton";
 import SlideTabs from "@/components/SlideTabs";
 import Desplegable from "@/components/Desplegable";
@@ -250,10 +251,10 @@ export default function Nomina() {
         </p>
         <div className="cfg-row">
           <MonthPicker value={periodo} onChange={(valor) => { setPeriodo(valor); sessionStorage.setItem("cs_nomina_periodo", valor); }} />
-          <input
-            type="number" step="any" placeholder="Tasa BCV al último día del mes"
-            value={tasa} onChange={(e) => setTasa(e.target.value)} style={{ maxWidth: 280 }}
-          />
+          <NumberInput
+            placeholder="Tasa BCV al último día del mes · acepta 1.234,56 o 1234.56"
+            value={tasa} onChange={setTasa} style={{ maxWidth: 280 }}
+ />
           <button className="btn sm" onClick={cerrarMes} disabled={cerrando || !getUrl() && false}>
             {cerrando ? "Cerrando…" : "Cerrar mes"}
           </button>
@@ -663,10 +664,9 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
 
   const P = (label: string, k: string, pct = false) => (
     <label>{label}
-      <input
-        type="number" step={pct ? "0.0001" : "any"}
+      <NumberInput
         value={String(form[k] ?? "")}
-        onChange={(e) => set(k, e.target.value)}
+        onChange={(v) => set(k, v)}
       />
     </label>
   );
@@ -718,7 +718,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
           <h4>Datos del mes</h4>
           <div className="grid2">
             <label>Tasa BCV (congelada)
-              <input type="number" required min="0.000001" step="any" value={String(form.TasaBCV ?? "")} onChange={(e) => set("TasaBCV", e.target.value)} />
+              <NumberInput required value={String(form.TasaBCV ?? "")} onChange={(v) => set("TasaBCV", v)} />
             </label>
             <label>Estado
               <select value={String(form.Estado || "Calculado")} onChange={(e) => set("Estado", e.target.value)}>
@@ -763,10 +763,10 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
           <div className="anticipo-semanas">
             <h5>Anticipos / Préstamos por semana (Bs)</h5>
             <div className="anticipo-grid">
-              <label>Semana 1<input type="number" step="any" min="0" placeholder="0,00" value={String(form.AnticipoS1 ?? "")} onChange={(e) => set("AnticipoS1", e.target.value)} /></label>
-              <label>Semana 2<input type="number" step="any" min="0" placeholder="0,00" value={String(form.AnticipoS2 ?? "")} onChange={(e) => set("AnticipoS2", e.target.value)} /></label>
-              <label>Semana 3<input type="number" step="any" min="0" placeholder="0,00" value={String(form.AnticipoS3 ?? "")} onChange={(e) => set("AnticipoS3", e.target.value)} /></label>
-              <label>Semana 4<input type="number" step="any" min="0" placeholder="0,00" value={String(form.AnticipoS4 ?? "")} onChange={(e) => set("AnticipoS4", e.target.value)} /></label>
+              <label>Semana 1<NumberInput placeholder="0,00" value={String(form.AnticipoS1 ?? "")} onChange={(v) => set("AnticipoS1", v)} /></label>
+              <label>Semana 2<NumberInput placeholder="0,00" value={String(form.AnticipoS2 ?? "")} onChange={(v) => set("AnticipoS2", v)} /></label>
+              <label>Semana 3<NumberInput placeholder="0,00" value={String(form.AnticipoS3 ?? "")} onChange={(v) => set("AnticipoS3", v)} /></label>
+              <label>Semana 4<NumberInput placeholder="0,00" value={String(form.AnticipoS4 ?? "")} onChange={(v) => set("AnticipoS4", v)} /></label>
               <label className="anticipo-total">Total anticipos (Bs)<input disabled value={fmtBs(totalAnticipos(form))} /></label>
             </div>
             <p className="tiny">Registra el adelanto dado en cada semana del mes antes de cerrar. Al escribir cualquier semana, el total pasa a ser la suma de las cuatro; las semanas vacías cuentan como 0.</p>
