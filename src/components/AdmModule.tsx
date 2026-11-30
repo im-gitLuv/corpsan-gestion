@@ -13,6 +13,7 @@ import { Ic, Icons } from "@/components/icons";
 import { useToast } from "@/components/Toaster";
 import { ADM_COLECCIONES, ADM_RETENCION_RECIBO, admDinero, type AdmCampo, type AdmRow } from "@/lib/adm";
 import { admEtiqueta, type AdmApi } from "@/lib/adm-store";
+import NumberInput from "@/components/NumberInput";
 
 export interface AdmColumnaExtra {
   key: string;
@@ -278,15 +279,24 @@ function AdmForm({
         </label>
       );
     }
-    const tipo = c.tipo === "fecha" ? "date" : c.tipo === "numero" ? "number" : c.tipo === "url" ? "url" : "text";
+    if (c.tipo === "numero") {
+      return (
+        <label key={c.key} className={cls}>{c.label}{c.requerido ? " *" : ""}
+          <NumberInput
+            value={String(v)}
+            onChange={(nv) => set(c.key, nv)}
+          />
+          {ayuda}
+        </label>
+      );
+    }
+    const tipo = c.tipo === "fecha" ? "date" : c.tipo === "url" ? "url" : "text";
     return (
       <label key={c.key} className={cls}>{c.label}{c.requerido ? " *" : ""}
         <input
           type={tipo}
-          step={tipo === "number" ? (c.key === "PctRetencion" ? "0.001" : "any") : undefined}
-          min={tipo === "number" ? (c.min ?? 0) : undefined}
           value={String(v)}
-          onChange={(e) => set(c.key, c.tipo === "numero" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value)}
+          onChange={(e) => set(c.key, e.target.value)}
         />
         {ayuda}
       </label>
