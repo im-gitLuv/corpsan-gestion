@@ -217,3 +217,10 @@
 .finance .fin-explorer-list-heading .fin-choice{min-width:160px}
 .finance .fin-explorer-list-heading .fin-choice-trigger{height:44px;min-height:44px;margin:0;font-size:15px}
 @media(max-width:420px){.finance .month-picker .month-picker-popover,.finance .fin-date-picker .fin-date-popup{padding:12px}.finance .month-picker .month-picker-months{gap:6px}.finance .month-picker .month-picker-months button{font-size:13px}}
+/* Botón de borrado definitivo de movimientos (finanzas y conciliaciones). */
+.fin-btn-delete{display:inline-flex;align-items:center;justify-content:center;min-height:40px;font:600 14px 'Barlow',sans-serif;color:#a22e27;border:1px solid #d9a29e;border-radius:9px;background:#fff7f6;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.fin-btn-delete:hover{background:#fdeae7;border-color:#c56b61}
+.fin-btn-delete:disabled{opacity:.5;cursor:not-allowed}
+.fin-btn-delete:focus-visible{outline:3px solid #1557a4;outline-offset:2px}
+.fin-explorer-actions{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding-top:14px;margin-top:4px;border-top:1px dashed #c9d3de}
+.fin-explorer-actions p{margin:0;font-size:13px;color:#596779}
