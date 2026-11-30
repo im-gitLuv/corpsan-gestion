@@ -1,5 +1,6 @@
 "use client";
 import { CurrencyValue } from "@/components/CurrencyTools";
+import NumberInput from "@/components/NumberInput";
 import {MonthPicker} from "@/components/MonthPicker";
 import FinanceDatePicker from "@/components/FinanceDatePicker";
 import FinanceSelect from "@/components/FinanceSelect";
@@ -83,7 +84,9 @@ export default function Finanzas() {
   function limpiarDetalle() { setCuenta("");setTitular("");setCodigo("");setTipo("");setQ("");setMetodo("");setOrden("Fecha");setPagina(1); }
   const paginas=Math.max(1,Math.ceil(rows.length/50)); const actual=Math.min(pagina,paginas);
   async function guardar(e:React.FormEvent) {
-    e.preventDefault(); if(!edit||!data||saving)return; setSaving(true);setFormError("");
+    e.preventDefault(); if(!edit||!data||saving)return;
+    if(!(Number(edit.Monto)>=0.000001)){setFormError("Indica un monto válido mayor que cero (acepta punto o coma decimal).");return;}
+    setSaving(true);setFormError("");
     try {
       if(configured) {
         let r=await apiPost({action:"fin_save",token:user?.token,data:edit});
@@ -119,7 +122,10 @@ export default function Finanzas() {
   if(loading&&!data)return <FinanzasSkeleton/>;
   if(!data)return <div className="card"><h3>Acceso a Finanzas</h3><p role="alert">{error}</p><button className="btn" onClick={()=>{logout();router.push("/");}}>Volver a iniciar sesión</button><button className="btn ghost" onClick={cargar}>Reintentar</button></div>;
   const historico=false;
-  function campo(k:keyof Movimiento,label:string,kind="text",required=false){return <label>{label}<input type={kind} value={String(edit?.[k]??"")} required={required} step={kind==="number"?"0.000001":undefined} min={kind==="number"?"0.000001":undefined} disabled={!!historico} onChange={e=>setEdit(edit?{...edit,[k]:kind==="number"?Number(e.target.value):e.target.value}:null)}/></label>;}
+  function campo(k:keyof Movimiento,label:string,kind="text",required=false){
+    if(kind==="number")return <label>{label}<NumberInput value={(edit?.[k] as string|number|undefined)??""} required={required} disabled={!!historico} onChange={v=>setEdit(edit?{...edit,[k]:v}:null)}/></label>;
+    return <label>{label}<input type={kind} value={String(edit?.[k]??"")} required={required} disabled={!!historico} onChange={e=>setEdit(edit?{...edit,[k]:e.target.value}:null)}/></label>;
+  }
   return <div className="finance" aria-busy={loading}>
     <div className="fin-heading"><div><p className="fin-kicker">Control financiero administrativo</p><h3>¿Cuánto salió y en qué se usó?</h3><p>Consulta por semana, mes o fechas · Importes en bolívares.</p></div><button className="btn" disabled={!data.cuentas.length} onClick={()=>{setFormError("");setEdit({...blank(),Cuenta:data.cuentas[0]?.Cuenta||""});}}>+ Nuevo movimiento</button></div>
     {!configured&&<p className="fin-notice">Demostración: estos movimientos son ficticios y se guardan solo en este navegador.</p>}
@@ -164,7 +170,7 @@ export default function Finanzas() {
       {campo("Fecha","Fecha","date",true)}<label>Cuenta<FinanceSelect disabled={!!historico} value={edit.Cuenta} onChange={e=>setEdit({...edit,Cuenta:e.target.value})}><AccountOptions accounts={data.cuentas}/></FinanceSelect></label>
       <label>Tipo<FinanceSelect disabled={!!historico} value={edit.Tipo} onChange={e=>setEdit({...edit,Tipo:e.target.value as Movimiento["Tipo"],Codigo:""})}><option>SALIDA</option><option>ENTRADA</option></FinanceSelect></label>{campo("Monto","Monto Bs","number",true)}{campo("Referencia","Referencia")}{campo("Concepto","Concepto","text",true)}{campo("Contraparte","Contraparte")}<label>Método de pago<FinanceSelect value={paymentMethod(edit.Metodo)} onChange={e=>setEdit({...edit,Metodo:e.target.value})}>{!PAYMENT_METHODS.includes(paymentMethod(edit.Metodo) as typeof PAYMENT_METHODS[number])&&<option>{paymentMethod(edit.Metodo)}</option>}{PAYMENT_METHODS.map(m=><option key={m}>{m}</option>)}</FinanceSelect></label>{campo("Factura","Factura")}
       <label>Categoría<FinanceSelect value={edit.Codigo} onChange={e=>setEdit({...edit,Codigo:e.target.value})}><option value="">Sin clasificar</option>{data.categorias.filter(c=>c.Tipo===edit.Tipo).map(c=><option key={c.Codigo} value={c.Codigo}>{c.Codigo} · {c.Nombre}</option>)}</FinanceSelect></label>
-      <label>Conciliado<FinanceSelect value={edit.Conciliado} onChange={e=>setEdit({...edit,Conciliado:e.target.value})}>{historico&&!["Pendiente","Sí","No"].includes(edit.Conciliado)&&<option value={edit.Conciliado}>{edit.Conciliado||"Sin indicar"}</option>}<option>Pendiente</option><option>Sí</option><option>No</option></FinanceSelect></label><label>Nota de revisión<input value={edit.Revision} onChange={e=>setEdit({...edit,Revision:e.target.value})}/></label>
+      <label>Conciliado<FinanceSelect value={edit.Conciliado} onChange={e=>setEdit({...edit,Conciliado:e.target.value})}>{historico&&!!["Pendiente","Sí","No"].includes(edit.Conciliado)&&<option value={edit.Conciliado}>{edit.Conciliado||"Sin indicar"}</option>}<option>Pendiente</option><option>Sí</option><option>No</option></FinanceSelect></label><label>Nota de revisión<input value={edit.Revision} onChange={e=>setEdit({...edit,Revision:e.target.value})}/></label>
     </div>{formError&&<p role="alert" className="fin-notice">{formError}</p>}<div className="modal-actions">{edit.ID&&<button type="button" className="btn danger" disabled={saving} onClick={()=>borrar(edit)}>{saving?"Procesando…":"Borrar movimiento"}</button>}<button type="button" className="btn ghost" disabled={saving} onClick={()=>setEdit(null)}>Cancelar</button><button className="btn" disabled={saving}>{saving?"Guardando…":"Guardar movimiento"}</button></div></form></div>}
   </div>;
 }
