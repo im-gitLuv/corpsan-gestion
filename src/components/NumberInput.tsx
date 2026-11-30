@@ -6,7 +6,7 @@ import { parseDecimalInput } from "@/lib/numeric-input";
  * Campo de números tolerante: acepta punto y coma como separador decimal y
  * separadores de miles, sin reiniciarse mientras se escribe.
  * Mantiene el texto tal como lo teclea el usuario (ej. «1.234,56») y entrega
- * al formulario un valor canónico («1234.56" o "") que Number() entiende.
+ * al formulario un valor canónico («1234.56» o "") que Number() entiende.
  * Reemplaza a <input type="number">, que rechaza la coma y borra el punto
  * suelto durante la escritura.
  */

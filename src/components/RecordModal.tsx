@@ -11,6 +11,7 @@ import {
   DISTRIBUCION_NOMINA, PAGOS_DEFAULTS, fmtPct, opcionesPorcentaje,
   totalDistribucion, validarDistribucion,
 } from "@/lib/nomina";
+import NumberInput from "@/components/NumberInput";
 import type { Empleado, HojaTH } from "@/lib/types";
 
 interface Props {
@@ -210,13 +211,24 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
         </label>
       );
     }
-    const type = c.type === "date" ? "date" : c.type === "number" ? "number" : c.type === "email" ? "email" : "text";
+    if (c.type === "number") {
+      return (
+        <label key={c.key} className={cls}>
+          {c.label}{c.required ? " *" : ""}
+          <NumberInput
+            value={String(v)}
+            required={c.required}
+            onChange={(nv) => set(c.key, nv)}
+          />
+        </label>
+      );
+    }
+    const type = c.type === "date" ? "date" : c.type === "email" ? "email" : "text";
     return (
       <label key={c.key} className={cls}>
         {c.label}{c.required ? " *" : ""}
         <input
           type={type}
-          step={type === "number" ? "any" : undefined}
           value={String(v)}
           required={c.required}
           onChange={(e) => set(c.key, e.target.value)}
