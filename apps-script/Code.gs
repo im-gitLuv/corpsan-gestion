@@ -249,6 +249,7 @@ function doPost(e) {
     if (b.action === 'fin_cuenta') return ok(finCuentaSave(b.token,b.data,b.operacion));
     if (b.action === 'fin_cuenta_eliminar') return ok(finCuentaDelete(b.token,b.cuenta));
     if (b.action === 'fin_save')   return ok(finSave(b.token, b.data, b.permitirDuplicado));
+    if (b.action === 'fin_del')    return ok(finDelete(b.token, b.id));
     if (b.action === 'fin_cierre') return ok({ok:false,msg:'Genera reportes separados por Personal o Jurídico.'});
     if (b.action === 'fin_reporte') return ok(finReporte(b.token, b.seleccion));
     if (b.action === 'fin_saldo') return ok(finCorregirSaldo(b.token, b));
@@ -1553,6 +1554,30 @@ function finSave(token, input, permitirDuplicado) {
     const updated=finList(); finPersistirSaldos(row.Cuenta,updated,usuario);
     if(anterior && anterior.Cuenta!==row.Cuenta)finPersistirSaldos(anterior.Cuenta,updated,usuario);
     return { ok: true, data: row };
+  } finally { lock.releaseLock(); }
+}
+
+// Eliminación definitiva de un movimiento. Mismo bloqueo, bitácora y recálculo de saldos que finSave.
+function finDelete(token, id) {
+  const usuario = finSesion(token);
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const t = finTabla('FIN_MOVIMIENTOS');
+    if (t.headers.join('|') !== FIN_HEADERS.join('|')) throw new Error('Encabezados financieros incompatibles');
+    const idx = t.rows.findIndex(function(r) { return String(r.ID) === String(id); });
+    if (idx < 0) throw new Error('El movimiento ya no existe');
+    const row = t.rows[idx];
+    // Aviso: si el movimiento es una mitad de transferencia propia, la otra mitad sigue registrada.
+    const pareja = row.TraspasoID && t.rows.some(function(r) { return String(r.ID) !== String(row.ID) && String(r.TraspasoID) === String(row.TraspasoID); });
+    t.hoja.deleteRow(idx + 2);
+    const book = SpreadsheetApp.openById(SPREADSHEET_ID);
+    let audit = book.getSheetByName('FIN_BITACORA');
+    if (!audit) { audit = book.insertSheet('FIN_BITACORA'); audit.appendRow(['Fecha','Usuario','Accion','ID','Antes','Despues']); }
+    audit.appendRow([new Date().toISOString(),usuario,'ELIMINAR',String(row.ID||''),JSON.stringify(row),'']);
+    SpreadsheetApp.flush();
+    const updated = finList();
+    finPersistirSaldos(row.Cuenta, updated, usuario);
+    return { ok: true, msg: pareja ? 'Movimiento eliminado definitivamente. La otra mitad de la transferencia propia sigue registrada.' : 'Movimiento eliminado definitivamente.', data: updated };
   } finally { lock.releaseLock(); }
 }
 
