@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/bcv",
+      "schedule": "0 */12 * * *"
+    }
+  ]
+}

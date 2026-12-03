@@ -209,6 +209,7 @@ function doGet(e) {
   const a = String((e && e.parameter && e.parameter.action) || '').toLowerCase();
   try {
     if (a === 'ping') return ok({ok:true,sistema:'CorpSan Gestión',estado:'Disponible'});
+    if (a === 'tasa_list') return ok(tasasList()); // lectura pública: tasa activa + historial
     return ok({ ok: false, msg: 'Usa el acceso seguro de la aplicación.' });
   } catch (err) {
     return ok({ ok: false, msg: 'Error: ' + err.message });
@@ -229,6 +230,10 @@ function doPost(e) {
     if (b.action === 'login_mfa') return ok(authLoginMfa(b));
     if (b.action === 'logout') return ok(authLogout(b.token));
     if (b.action === 'auth_validate') return ok(authValidate(b.token));
+    // F1 tasas BCV: ANTES de finSesion — no usan sesión de usuario
+    // (tasa_list es lectura pública; tasa_put se autentica con TASA_PUT_KEY).
+    if (b.action === 'tasa_list') return ok(tasasList());
+    if (b.action === 'tasa_put') return ok(tasasPut(b));
     finSesion(b.token);
     if (b.action === 'ping') return ok(info());
     if (b.action === 'list') return ok(listar(b.hoja));
@@ -1466,7 +1471,11 @@ function cerrarMes(periodo, tasa) {
 }
 
 // FINANZAS v1 — acceso autenticado, histórico conservado y bitácora.
-const FIN_HEADERS = ['ID','Fecha','Cuenta','Tipo','Monto','Referencia','Concepto','Contraparte','Metodo','Factura','Codigo','Conciliado','Origen','Fuente','Revision','TraspasoID','Actualizado'];
+// F4: TasaUSD y FechaTasa congelan la tasa BCV de cada movimiento.
+// La hoja puede seguir con los 17 encabezados originales (FIN_HEADERS_BASE);
+// al ejecutar finMigrarTasas() se añaden las 2 columnas y se activa el congelado.
+const FIN_HEADERS_BASE = ['ID','Fecha','Cuenta','Tipo','Monto','Referencia','Concepto','Contraparte','Metodo','Factura','Codigo','Conciliado','Origen','Fuente','Revision','TraspasoID','Actualizado'];
+const FIN_HEADERS = FIN_HEADERS_BASE.concat(['TasaUSD','FechaTasa']);
 function finSesion(token) {
   if (String(token||'').length!==72) throw new Error('La sesión venció. Vuelve a iniciar sesión.');
   let raw = token && CacheService.getScriptCache().get('auth_' + String(token));
@@ -1484,6 +1493,37 @@ function finSesion(token) {
   if (!row || row.Estado!=='Activo' || row.Rol!=='Administrador' || String(row.Actualizado)!==session.version) throw new Error('La cuenta ya no tiene acceso. Vuelve a iniciar sesión.');
   return session.user;
 }
+/** F4 — Ejecutar UNA vez desde el editor: añade TasaUSD y FechaTasa a FIN_MOVIMIENTOS.
+ *  Idempotente y AUTORREPARABLE: si una migración anterior dejó la fila de
+ *  encabezados dañada (p. ej. 'FechaTasa' donde iba 'Actualizado', por el bug
+ *  de insertColumnAfter+getLastColumn), restaura los encabezados objetivo sin
+ *  tocar los datos de las filas. */
+function finMigrarTasas() {
+  const hoja = ss().getSheetByName('FIN_MOVIMIENTOS');
+  if (!hoja) throw new Error('Falta la pestaña FIN_MOVIMIENTOS');
+  const objetivo = FIN_HEADERS; // 19 encabezados: base + TasaUSD + FechaTasa
+  // 1) Asegurar columnas físicas suficientes (idempotente; insertar de una vez).
+  if (hoja.getMaxColumns() < objetivo.length) {
+    hoja.insertColumnsAfter(hoja.getMaxColumns(), objetivo.length - hoja.getMaxColumns());
+  }
+  // 2) Fila de encabezados: escribir SOLO las celdas que no coincidan con el objetivo.
+  const actuales = hoja.getRange(1, 1, 1, objetivo.length).getValues()[0].map(String);
+  const escritos = [];
+  objetivo.forEach(function (nombre, i) {
+    if (actuales[i] !== nombre) {
+      hoja.getRange(1, i + 1).setValue(nombre).setFontWeight('bold');
+      escritos.push(nombre + ' (col ' + (i + 1) + ')');
+    }
+  });
+  hoja.setFrozenRows(1);
+  SpreadsheetApp.flush();
+  // 3) Validación final estricta.
+  const ahora = hoja.getRange(1, 1, 1, objetivo.length).getValues()[0].map(String).join('|');
+  if (ahora !== objetivo.join('|')) throw new Error('Encabezados finales no coinciden: ' + ahora);
+  Logger.log('finMigrarTasas OK. Encabezados escritos/reparados: ' + (escritos.join(', ') || '(ninguno, ya migrada)'));
+  return { ok: true, escritos: escritos, encabezados: FIN_HEADERS };
+}
+
 function finTabla(nombre) {
   const hoja = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(nombre);
   if (!hoja) throw new Error('Falta preparar la pestaña ' + nombre);
@@ -1507,7 +1547,9 @@ function finSave(token, input, permitirDuplicado) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const t = finTabla('FIN_MOVIMIENTOS');
-    if (t.headers.join('|') !== FIN_HEADERS.join('|')) throw new Error('Encabezados financieros incompatibles');
+    const encabezadosActuales = t.headers.join('|');
+    if (encabezadosActuales !== FIN_HEADERS.join('|') && encabezadosActuales !== FIN_HEADERS_BASE.join('|')) throw new Error('Encabezados financieros incompatibles');
+    const usaTasas = encabezadosActuales === FIN_HEADERS.join('|');
     input = input || {};
     const idx = input.ID ? t.rows.findIndex(function(r) { return r.ID === input.ID; }) : -1;
     if (input.ID && idx < 0) throw new Error('El movimiento ya no existe');
@@ -1537,6 +1579,14 @@ function finSave(token, input, permitirDuplicado) {
       const originalSheet=rfTable('FIN_METODOS_ORIGINALES',['ID','Metodo']);
       if(!finTabla('FIN_METODOS_ORIGINALES').rows.some(function(r){return r.ID===anterior.ID;}))originalSheet.appendRow([anterior.ID,rfLiteral(anterior.Metodo)]);
     }
+    // F4 — Tasa congelada: la tasa BCV vigente a la FECHA DEL DOCUMENTO se guarda
+    // una sola vez al crear y nunca se reescribe en actualizaciones posteriores.
+    if (usaTasas && anterior) { row.TasaUSD = anterior.TasaUSD; row.FechaTasa = anterior.FechaTasa; }
+    else if (usaTasas) {
+      const elegida = tasasVigentes(row.Fecha);
+      row.FechaTasa = elegida ? elegida.fecha_vigencia : row.Fecha;
+      row.TasaUSD = elegida ? String(elegida.tasa) : '';
+    }
     row.Codigo = String(input.Codigo || '').trim(); row.Revision = String(input.Revision || '').trim();
     validateMovementCategory(row);
     if (row.Codigo && !finList().categorias.some(function(c) { return String(c.Codigo) === row.Codigo && c.Tipo === row.Tipo; })) throw new Error('El código no corresponde al tipo de movimiento');
@@ -1546,9 +1596,9 @@ function finSave(token, input, permitirDuplicado) {
     if (!audit) { audit = book.insertSheet('FIN_BITACORA'); audit.appendRow(['Fecha','Usuario','Accion','ID','Antes','Despues']); }
     // Los textos se escriben como literales, nunca como fórmulas introducidas desde un formulario.
     const literal = function(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; };
-    const values = FIN_HEADERS.map(function(k) { return literal(row[k] == null ? '' : row[k]); });
+    const values = t.headers.map(function(k) { return literal(row[k] == null ? '' : row[k]); });
     const target = idx < 0 ? t.hoja.getLastRow() + 1 : idx + 2;
-    t.hoja.getRange(target,1,1,FIN_HEADERS.length).setValues([values]);
+    t.hoja.getRange(target,1,1,t.headers.length).setValues([values]);
     audit.appendRow([row.Actualizado,usuario,anterior ? 'ACTUALIZAR' : 'CREAR',row.ID,JSON.stringify(anterior),JSON.stringify(row)]);
     SpreadsheetApp.flush();
     const updated=finList(); finPersistirSaldos(row.Cuenta,updated,usuario);
@@ -1563,7 +1613,9 @@ function finDelete(token, id) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const t = finTabla('FIN_MOVIMIENTOS');
-    if (t.headers.join('|') !== FIN_HEADERS.join('|')) throw new Error('Encabezados financieros incompatibles');
+    const encabezadosActuales = t.headers.join('|');
+    if (encabezadosActuales !== FIN_HEADERS.join('|') && encabezadosActuales !== FIN_HEADERS_BASE.join('|')) throw new Error('Encabezados financieros incompatibles');
+    const usaTasas = encabezadosActuales === FIN_HEADERS.join('|');
     const idx = t.rows.findIndex(function(r) { return String(r.ID) === String(id); });
     if (idx < 0) throw new Error('El movimiento ya no existe');
     const row = t.rows[idx];
@@ -2679,3 +2731,145 @@ function admDinero(v) {
     return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 }
 // END SHARED ADM DOMAIN
+
+// ════════════════════════════════════════════════════════════
+// TASAS BCV — pestaña TASAS_BCV (Fase F1)
+// Persistencia de la tasa oficial: sobrevive a los arranques fríos
+// de Vercel y sirve de fuente única para congelar la tasa de cada
+// documento (Fase F4).
+//
+// Columnas: fecha_vigencia | tasa | fuente | consultado_en | estado | usuario
+//  · "tasa" se guarda como TEXTO para conservar todos los decimales que
+//    publica el BCV (sin redondeo del hoja de cálculo).
+//  · Una fila por fecha_vigencia; si el BCV corrige la tasa del día, la
+//    fila anterior queda con estado "reemplazada" (auditoría completa).
+//
+// CONFIGURACIÓN (una sola vez):
+//   1) Editor de Apps Script → Configuración del proyecto → Propiedades del
+//      script → añadir propiedad: TASA_PUT_KEY = (clave secreta que elijas)
+//   2) La misma clave se configura en Vercel como variable de entorno
+//      TASA_PUT_KEY (la usa el endpoint /api/bcv para escribir).
+//
+// Acciones nuevas expuestas en doPost:
+//   tasa_list → historial reciente + tasa activa (lectura pública)
+//   tasa_put  → escritura protegida por TASA_PUT_KEY (la llama el cron)
+// ════════════════════════════════════════════════════════════
+
+const HOJA_TASAS = 'TASAS_BCV';
+const TASAS_HEADERS = ['fecha_vigencia', 'tasa', 'fuente', 'consultado_en', 'estado', 'usuario'];
+const TASAS_FUENTES = ['bcv.org.ve', 'bcv.today'];
+const TASAS_ESTADOS = ['verificada', 'respaldo', 'reemplazada'];
+
+/** Fecha de hoy (o la dada) en zona horaria de Caracas, formato YYYY-MM-DD. */
+function fechaCaracas_(d) { return Utilities.formatDate(d || new Date(), 'America/Caracas', 'yyyy-MM-dd'); }
+
+/** Crea (una vez) o devuelve la pestaña TASAS_BCV con formato de texto en columnas clave. */
+function tasasHoja_() {
+  const libro = ss();
+  let h = libro.getSheetByName(HOJA_TASAS);
+  if (!h) {
+    h = libro.insertSheet(HOJA_TASAS);
+    h.appendRow(TASAS_HEADERS);
+    h.getRange(1, 1, 1, TASAS_HEADERS.length).setFontWeight('bold');
+    h.setFrozenRows(1);
+    h.getRange(2, 1, h.getMaxRows() - 1, 1).setNumberFormat('@'); // fecha_vigencia como texto
+    h.getRange(2, 2, h.getMaxRows() - 1, 1).setNumberFormat('@'); // tasa como texto (sin redondeo)
+    h.getRange(2, 4, h.getMaxRows() - 1, 1).setNumberFormat('@'); // consultado_en (ISO) como texto
+  }
+  return h;
+}
+
+/** Filas de TASAS_BCV normalizadas (todas como texto). */
+function tasasFilas_() {
+  const h = tasasHoja_();
+  const ultima = h.getLastRow();
+  if (ultima < 2) return [];
+  return h.getRange(2, 1, ultima - 1, TASAS_HEADERS.length).getValues()
+    .filter(function (r) { return String(r[0] || '').trim() !== ''; })
+    .map(function (r) {
+      return {
+        fecha_vigencia: String(r[0]),
+        tasa: String(r[1]),
+        fuente: String(r[2]),
+        consultado_en: String(r[3]),
+        estado: String(r[4]),
+        usuario: String(r[5])
+      };
+    });
+}
+
+/**
+ * Última tasa vigente a "fecha" (tasa en efecto ese día, según el BCV).
+ * La usan los documentos (F4): devuelve {tasa, fecha_vigencia, fuente} o null.
+ */
+function tasasVigentes(fecha) {
+  const objetivo = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? String(fecha) : fechaCaracas_();
+  const candidatas = tasasFilas_().filter(function (f) {
+    return f.fecha_vigencia <= objetivo && f.estado !== 'reemplazada' && f.estado !== '';
+  });
+  if (!candidatas.length) return null;
+  candidatas.sort(function (a, b) {
+    return b.fecha_vigencia.localeCompare(a.fecha_vigencia) ||
+      String(b.consultado_en).localeCompare(String(a.consultado_en));
+  });
+  return { tasa: candidatas[0].tasa, fecha_vigencia: candidatas[0].fecha_vigencia, fuente: candidatas[0].fuente };
+}
+
+/** Acción tasa_list: historial reciente (máx. 60 filas) + tasa activa de hoy. Lectura pública. */
+function tasasList() {
+  return { ok: true, tasas: tasasFilas_().slice(-60), activa: tasasVigentes(fechaCaracas_()), hoy: fechaCaracas_() };
+}
+
+/**
+ * Acción tasa_put: escritura protegida por TASA_PUT_KEY.
+ * Valida tasa positiva y fecha real dentro de un rango razonable
+ * (7 días al pasado, 10 al futuro por publicaciones adelantadas).
+ * Escribe SOLO si la fecha es nueva o la tasa cambió (corrección del BCV).
+ */
+function tasasPut(b) {
+  const claveConfig = PropertiesService.getScriptProperties().getProperty('TASA_PUT_KEY');
+  if (!claveConfig) return { ok: false, msg: 'Configura la propiedad TASA_PUT_KEY en el proyecto de Apps Script.' };
+  if (String((b && b.clave) || '') !== claveConfig) return { ok: false, msg: 'Clave de tasas no válida.' };
+
+  b = b || {};
+  const tasa = String(b.tasa == null ? '' : b.tasa).trim();
+  const fecha = String(b.fecha_vigencia == null ? '' : b.fecha_vigencia).trim();
+  const fuente = String(b.fuente || '').trim();
+  const estado = String(b.estado || '').trim();
+  const consultado = String(b.consultado_en || '').trim();
+  const usuario = String(b.usuario || 'sistema').trim();
+
+  if (!/^\d+(\.\d+)?$/.test(tasa) || Number(tasa) <= 0 || Number(tasa) > 1e9) return { ok: false, msg: 'Tasa inválida: debe ser un número positivo.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(new Date(fecha + 'T12:00:00Z').getTime()) || new Date(fecha + 'T12:00:00Z').toISOString().slice(0, 10) !== fecha) return { ok: false, msg: 'Fecha de vigencia inválida (YYYY-MM-DD).' };
+  const limitePasado = fechaCaracas_(new Date(Date.now() - 7 * 864e5));
+  const limiteFuturo = fechaCaracas_(new Date(Date.now() + 10 * 864e5));
+  if (fecha < limitePasado || fecha > limiteFuturo) return { ok: false, msg: 'La fecha de vigencia está fuera del rango permitido (' + limitePasado + ' a ' + limiteFuturo + ').' };
+  if (TASAS_FUENTES.indexOf(fuente) < 0) return { ok: false, msg: 'Fuente no reconocida.' };
+  if (TASAS_ESTADOS.indexOf(estado) < 0) return { ok: false, msg: 'Estado no reconocido.' };
+  if (!consultado || isNaN(Date.parse(consultado))) return { ok: false, msg: 'Marca de tiempo de consulta inválida.' };
+
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const h = tasasHoja_();
+    const ultima = h.getLastRow();
+    let igual = false;
+    const filasReemplazar = [];
+    if (ultima >= 2) {
+      const values = h.getRange(2, 1, ultima - 1, TASAS_HEADERS.length).getValues();
+      for (let i = 0; i < values.length; i++) {
+        if (String(values[i][0]) !== fecha || String(values[i][4]) === 'reemplazada') continue;
+        if (String(values[i][1]) === tasa) { igual = true; break; }
+        filasReemplazar.push(i + 2); // fila física con tasa distinta para la misma fecha
+      }
+    }
+    if (igual) return { ok: true, escrito: false, motivo: 'La tasa de esa fecha ya está registrada sin cambios.' };
+    // Corrección del BCV para una fecha ya registrada: se conserva la fila
+    // anterior como auditoría ("reemplazada") y se añade la nueva.
+    filasReemplazar.forEach(function (fila) { h.getRange(fila, 5).setValue('reemplazada'); });
+    h.appendRow([fecha, "'" + tasa, fuente, consultado, estado, usuario]);
+    SpreadsheetApp.flush();
+    return { ok: true, escrito: true, fecha_vigencia: fecha, tasa: tasa, reemplazadas: filasReemplazar.length };
+  } finally {
+    lock.releaseLock();
+  }
+}

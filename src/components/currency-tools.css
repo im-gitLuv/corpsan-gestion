@@ -1,1 +1,123 @@
-.currency-dock{position:fixed;bottom:22px;right:24px;z-index:90}.currency-trigger{display:flex;align-items:center;gap:12px;background:#1c392f;color:#fff;border:1px solid #466c5b;border-radius:16px;padding:12px 18px;box-shadow:0 8px 28px #12302526;text-align:left;cursor:pointer}.currency-trigger>span:first-child{font-size:26px}.currency-trigger b,.currency-trigger small{display:block}.currency-trigger small{color:#d2e4db;font-size:11px;margin-top:4px}.currency-backdrop{position:fixed;inset:0;z-index:1200;background:#10241e66;backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px}.currency-panel{background:#fff;color:#24332d;border:1px solid #dce5df;border-radius:22px;width:480px;max-width:100%;max-height:calc(100dvh - 48px);overflow:auto;padding:24px;box-shadow:0 22px 80px #132d3333}.currency-panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.currency-panel h3{font-size:22px;margin:4px 0}.currency-panel header small{font-size:10px;letter-spacing:1.5px;color:#60716a}.currency-panel button{font:inherit;cursor:pointer;border:1px solid #d9e2dc;background:#f6f8f6;color:#243c30;border-radius:10px;padding:10px 12px;min-height:42px}.currency-panel button:disabled{opacity:.5;cursor:default}.currency-panel button:focus-visible,.currency-panel input:focus-visible,.currency-panel select:focus-visible,.currency-trigger:focus-visible{outline:3px solid #d7b858;outline-offset:3px}.currency-rate{border:1px solid #dce7df;border-radius:14px;background:#f1f6f2;padding:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.currency-rate>div{flex:1}.currency-rate span,.currency-rate strong{display:block}.currency-rate strong{font-size:25px;margin-top:4px}.currency-rate p{width:100%;font-size:12px;line-height:1.5;margin:0}.currency-rate a{font-size:12px;color:#355e4c}.currency-warning{font-size:12px;line-height:1.6;background:#fff6df;color:#74521a;border-radius:10px;padding:10px 12px}.currency-panel nav{display:flex;gap:8px;margin:18px 0}.currency-panel nav button{flex:1}.currency-panel nav [aria-pressed=true],.currency-panel .currency-equals{background:#214b36;color:white;border-color:#214b36}.currency-panel label{display:block;font-size:12px;font-weight:600;margin:12px 0}.currency-panel label input:not([type=checkbox]),.currency-panel label select{display:block;width:100%;box-sizing:border-box;border:1px solid #d4ded7;border-radius:10px;background:#fff;color:#273a2f;font:inherit;font-size:18px;padding:12px;margin-top:7px;min-height:48px}.currency-result{background:#f2f5f3;border-radius:14px;padding:18px;margin:16px 0;overflow-wrap:anywhere}.currency-result small{display:block;color:#57685e}.currency-result strong{display:block;font-size:28px;line-height:1.4;margin-top:8px;font-variant-numeric:tabular-nums}.currency-actions{display:flex;gap:8px;flex-wrap:wrap}.currency-actions button{flex:1;font-size:12px}.currency-panel .currency-check{display:flex;align-items:center;gap:10px;line-height:1.6;margin-top:20px}.currency-help{font-size:11px;color:#63726a;line-height:1.7}.currency-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:14px 0}.currency-keys button{font-size:18px}.currency-value{display:inline-block;vertical-align:baseline}.currency-value>.currency-equivalent{display:block;font-size:11px!important;font-weight:500!important;line-height:1.5;color:#526b5d!important;white-space:normal;margin-top:3px}.currency-equivalent>span{font-size:9px;color:#7a857e}@media(max-width:600px){.currency-dock{right:12px;bottom:12px}.currency-trigger{padding:9px 12px}.currency-trigger b{font-size:11px}.currency-trigger small{font-size:9px}.currency-backdrop{padding:12px}.currency-panel{padding:18px;max-height:calc(100dvh - 24px);border-radius:16px}.currency-result strong{font-size:25px}}@media print{.currency-dock,.currency-backdrop,.currency-equivalent{display:none!important}}
+/* F3 v3 — Herramientas de cambio · identidad Corporación Santamaría:
+   grafito oscuro + amarillo de marca, esquinas cortadas en diagonal.
+   v3: en PC la columna derecha (tarjeta de tasa + panel) se posiciona de
+   forma ABSOLUTA sobre el viewport: ningún contenedor padre ni regla de
+   centrado vieja puede desviarla. Anclada por ARRIBA para que las pestañas
+   queden fijas al alternar Cambio⇄Calculadora. En móvil/tablet el panel
+   también se ancla arriba. REEMPLAZA COMPLETAMENTE versiones anteriores. */
+:root{--cs-yellow:#f6b40e;--cs-yellow2:#ffc633;--cs-ink:#0f141c;--cs-panel:#151b24;--cs-panel2:#1c2430;--cs-panel3:#222c3a;--cs-line:#2e3947;--cs-text:#e9eef5;--cs-mut:#93a0b0;--cs-cut-lg:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,0 100%);--cs-cut-sm:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,0 100%)}
+/* ─── Botón flotante: icono de calculadora con esquina cortada.
+   z-index por ENCIMA del backdrop (1200): el icono queda siempre tocable
+   y un segundo clic sobre él cierra el panel (toggle). ─── */
+.currency-dock{position:fixed;bottom:22px;right:24px;z-index:1300}
+.currency-trigger{display:flex;align-items:center;justify-content:center;width:58px;height:58px;cursor:pointer;color:#cfd8e3;background:linear-gradient(145deg,#2e3947,#1f2836);border:1px solid #3e4b5c;clip-path:var(--cs-cut-sm);transition:color .15s,border-color .15s}
+.currency-trigger:hover{color:var(--cs-yellow);border-color:var(--cs-yellow)}
+.currency-trigger[aria-expanded=true]{color:var(--cs-yellow);border-color:var(--cs-yellow)}
+/* Backdrop base (móvil/tablet): modal oscuro centrado. Los guards
+   (inset:0, transform:none, margin:0, width/height:auto) anulan cualquier
+   regla vieja de iteraciones anteriores que centrara o redimensionara. */
+.currency-backdrop{position:fixed;inset:0;z-index:1200;transform:none;margin:0;width:auto;height:auto;background:#050a11b3;display:flex;align-items:center;justify-content:center;padding:24px}
+/* ─── Panel principal: esquina superior derecha cortada ─── */
+.currency-panel{position:relative;background:var(--cs-panel);color:var(--cs-text);border:1px solid var(--cs-line);border-radius:16px;clip-path:var(--cs-cut-lg);width:400px;max-width:100%;max-height:calc(100dvh - 48px);overflow:auto;padding:16px;box-shadow:0 22px 80px #00000066}
+.currency-panel::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--cs-yellow) 0 56px,#2e3947 56px)}
+.panel-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.panel-tabs{display:flex;gap:6px}
+.panel-tabs button{font:inherit;font-size:13px;font-weight:700;letter-spacing:.4px;cursor:pointer;border:1px solid var(--cs-line);background:transparent;color:var(--cs-mut);border-radius:10px;padding:9px 16px;min-height:40px}
+.panel-tabs button:hover{color:var(--cs-text);border-color:#3e4b5c}
+.panel-tabs [aria-pressed=true]{background:var(--cs-yellow);border-color:var(--cs-yellow);color:var(--cs-ink)}
+.panel-close{border:1px solid var(--cs-line);background:transparent;color:var(--cs-mut);border-radius:10px;min-width:38px;min-height:38px;font-size:20px;line-height:1;cursor:pointer}
+.panel-close:hover{color:var(--cs-text);border-color:#3e4b5c}
+/* ─── Convertidor: dos celdas unidas con banderas y botón ⇄ central ─── */
+.conv-box{position:relative;display:flex;flex-direction:column;gap:8px;background:var(--cs-panel2);border:1px solid var(--cs-line);border-radius:16px;padding:8px;margin-top:4px}
+.conv-cell{display:flex;align-items:center;gap:12px;margin:0!important}
+.conv-cell input{flex:1;min-width:0;border:0!important;background:transparent!important;color:var(--cs-text)!important;font:inherit;font-size:21px!important;font-weight:700;padding:12px 10px!important;min-height:52px!important;text-align:right;font-variant-numeric:tabular-nums}
+.conv-cell input:focus-visible{outline:none}
+.conv-cell:focus-within{background:var(--cs-panel3);border-radius:12px}
+.conv-cell-out input{color:var(--cs-yellow)!important}
+.conv-tag{display:flex;flex-direction:column;align-items:flex-start;gap:3px;flex:none;width:86px;padding-left:6px}
+.conv-tag b{font-size:14px;letter-spacing:.5px;color:var(--cs-text)}
+.conv-tag small{font-size:9px;letter-spacing:.6px;color:var(--cs-mut);text-transform:uppercase}
+.cell-flag{width:24px;height:17px;border-radius:3px;display:block}
+/* Centrado con calc(), NUNCA con transform: motion (whileTap) sobrescribe
+   el transform y desplazaría el botón fuera del cursor (clic perdido). */
+.conv-swap{position:absolute;left:calc(50% - 20px);top:calc(50% - 20px);z-index:2;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;cursor:pointer;background:var(--cs-yellow);color:var(--cs-ink);border:3px solid var(--cs-panel);box-shadow:0 3px 10px #00000059}
+.conv-swap:hover{background:var(--cs-yellow2)}
+.conv-rate{font-size:11.5px;color:var(--cs-mut);text-align:center;margin:10px 0 0}
+.conv-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.conv-actions button{font:inherit;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--cs-line);background:var(--cs-panel2);color:var(--cs-text);border-radius:10px;clip-path:var(--cs-cut-sm);padding:9px 14px;min-height:40px}
+.conv-actions button:disabled{opacity:.45;cursor:default}
+.conv-actions button:not(:disabled):hover{border-color:var(--cs-yellow);color:var(--cs-yellow)}
+/* ─── Calculadora de mano ─── */
+.calc{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.calc-display{background:#0e131a;border:1px solid var(--cs-line);border-radius:14px;padding:12px 14px;text-align:right;clip-path:var(--cs-cut-sm)}
+.calc-expr{display:block;font-size:13px;color:var(--cs-mut);min-height:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.calc-result{display:block;font-size:30px;font-weight:800;color:var(--cs-yellow);margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.calc-error{margin:6px 0 0;font-size:11.5px;color:#ff9d8a;text-align:left}
+.calc-shutter-row{display:flex;align-items:center;gap:8px}
+.calc-shutter{flex:1;display:flex;align-items:center;gap:10px;font:inherit;font-size:11px;font-weight:700;letter-spacing:.8px;color:var(--cs-mut);cursor:pointer;background:var(--cs-panel2);border:1px solid var(--cs-line);border-radius:10px;padding:8px 12px;min-height:36px;text-transform:uppercase}
+.calc-shutter:hover{color:var(--cs-text);border-color:#3e4b5c}
+.calc-grip{width:26px;height:10px;flex:none;background:radial-gradient(circle at 4px 5px,#5a6674 1.7px,transparent 2px) repeat-x;background-size:9px 10px}
+.calc-chevron{margin-left:auto;display:flex;color:var(--cs-yellow);transition:transform .25s}
+.calc-shutter[aria-expanded=true] .calc-chevron{transform:rotate(180deg)}
+.calc-clear{font:inherit;font-size:11px;cursor:pointer;background:transparent;border:1px solid var(--cs-line);color:var(--cs-mut);border-radius:10px;padding:7px 12px;min-height:36px}
+.calc-clear:hover{color:#ff9d8a;border-color:#6a3a34}
+.calc-history{background:#0e131a;border:1px solid var(--cs-line);border-radius:12px}
+.calc-history ul{list-style:none;margin:0;padding:6px;max-height:200px;overflow:auto}
+.calc-history li button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;font:inherit;font-size:12px;cursor:pointer;background:transparent;border:0;color:var(--cs-text);border-radius:8px;padding:8px 10px;font-variant-numeric:tabular-nums}
+.calc-history li button:hover{background:var(--cs-panel3)}
+.calc-history li button b{font-weight:600;overflow-wrap:anywhere}
+.calc-history li button span{color:var(--cs-mut);white-space:nowrap}
+.calc-empty{margin:0;padding:14px 12px;font-size:11.5px;color:#647182}
+.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:2px}
+.calc-keys button{font:inherit;font-size:18px;font-weight:700;cursor:pointer;background:var(--cs-panel3);color:var(--cs-text);border:1px solid #35414f;border-radius:10px;clip-path:var(--cs-cut-sm);min-height:48px;transition:background .12s}
+.calc-keys button:hover{background:#2a3542}
+.calc-keys button:active{transform:scale(.96)}
+.calc-keys .op{color:#ffcf66;font-size:16px}
+.calc-keys .danger{color:#ff9d8a}
+.calc-keys .accent{background:var(--cs-yellow);border-color:var(--cs-yellow);color:var(--cs-ink);font-size:20px}
+.calc-keys .accent:hover{background:var(--cs-yellow2)}
+/* ─── Tarjeta de tasa del día ─── */
+.rate-card{position:absolute;top:18px;right:18px;width:292px;max-width:calc(100vw - 36px);background:var(--cs-panel);color:var(--cs-text);border:1px solid var(--cs-line);border-radius:14px;clip-path:var(--cs-cut-sm);padding:16px 16px 14px;box-shadow:0 16px 50px #0000008c}
+.rate-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--cs-yellow)}
+.rate-card small{display:block;font-size:9px;letter-spacing:1.6px;color:var(--cs-mut)}
+.rate-card strong{display:block;font-size:27px;font-weight:800;color:var(--cs-yellow);margin-top:6px;font-variant-numeric:tabular-nums}
+.rate-meta,.rate-fuente,.rate-future{display:block;font-size:11px;line-height:1.6;color:var(--cs-mut);margin-top:6px}
+.rate-fuente{color:#b8a25e}
+.rate-future{color:#8fb59a}
+.rate-actions{display:flex;gap:8px;align-items:center;margin-top:12px}
+.rate-actions button{font:inherit;font-size:12px;font-weight:700;cursor:pointer;background:var(--cs-yellow);color:var(--cs-ink);border:1px solid var(--cs-yellow);border-radius:10px;clip-path:var(--cs-cut-sm);padding:8px 14px;min-height:38px}
+.rate-actions button:disabled{opacity:.55;cursor:default}
+.rate-actions a{font-size:12px;color:var(--cs-mut);text-decoration:none;border-bottom:1px dotted var(--cs-mut)}
+.rate-actions a:hover{color:var(--cs-text)}
+.rate-dot{position:absolute;top:12px;right:12px;width:12px;height:12px;border-radius:50%;border:0;cursor:pointer;background:var(--cs-yellow);box-shadow:0 0 0 4px #f6b40e2e;animation:cs-pulse 2.2s infinite}
+.rate-dot:hover{background:var(--cs-yellow2)}
+@keyframes cs-pulse{0%,100%{box-shadow:0 0 0 3px #f6b40e26}50%{box-shadow:0 0 0 7px #f6b40e12}}
+.rate-warn{position:absolute;top:36px;left:12px;right:12px;z-index:3;margin:0;font-size:11px;line-height:1.6;background:#0e131a;border:1px solid #6a5522;color:#e8cf96;border-radius:10px;padding:10px 12px}
+/* ─── Equivalencias inline (CurrencyValue) — se usan en todo el sistema ─── */
+.currency-value{display:inline-block;vertical-align:baseline}
+.currency-value>.currency-equivalent{display:block;font-size:11px!important;font-weight:500!important;line-height:1.5;color:#526b5d!important;white-space:normal;margin-top:3px}
+.currency-equivalent>span{font-size:9px;color:#7a857e}
+/* ─── Accesibilidad ─── */
+.currency-panel button:focus-visible,.currency-panel input:focus-visible,.currency-trigger:focus-visible,.rate-card button:focus-visible{outline:3px solid #d7b858;outline-offset:-3px}
+/* ─── PC (≥761px): anclaje DIRECTO al viewport, según el boceto del usuario.
+   La tarjeta y el panel llevan position:fixed PROPIO (top/right explícitos):
+   ya no dependen del backdrop ni de ningún contenedor — se miden contra la
+   ventana real. Así ningún contenedor padre ni regla vieja puede desviarlos
+   (el botón flotante usa la misma técnica y siempre ancló bien). Tarjeta en
+   la esquina superior derecha y panel grande debajo, terminando sobre el
+   icono. Anclado por ARRIBA: las pestañas no se mueven al cambiar de
+   pestaña. El backdrop queda invisible y solo captura el clic fuera. ─── */
+@media(min-width:761px){
+ .currency-backdrop{position:fixed!important;inset:0!important;transform:none!important;margin:0!important;width:auto!important;height:auto!important;background:transparent!important;display:block;padding:0;overflow:hidden}
+ .currency-backdrop .rate-card{position:fixed!important;top:14px!important;right:20px!important;left:auto!important;width:340px!important;margin:0!important;box-shadow:0 20px 60px #00000099,0 6px 18px #00000073}
+ .currency-backdrop .currency-panel{position:fixed!important;top:206px!important;right:20px!important;left:auto!important;width:500px!important;max-width:calc(100vw - 44px)!important;margin:0!important;max-height:calc(100dvh - 340px)!important;box-shadow:0 28px 80px #000000a6,0 8px 26px #00000080}
+}
+/* ─── Móvil/tablet (≤760px): modal oscuro, centrado horizontal pero
+   anclado por ARRIBA (pestañas fijas, igual que en PC). ─── */
+@media(max-width:760px){
+ .rate-card{display:none}
+ .currency-backdrop{align-items:flex-start;justify-content:flex-start;padding:10px 10px 84px}
+ .currency-panel{width:100%;max-height:calc(100dvh - 110px)}
+}
+@media(max-width:600px){.currency-dock{right:12px;bottom:12px}.currency-backdrop{padding:10px 10px 78px}.currency-panel{padding:14px;max-height:calc(100dvh - 92px);border-radius:14px}.conv-cell input{font-size:18px}.calc-result{font-size:26px}}
+@media print{.currency-dock,.currency-backdrop,.currency-equivalent{display:none!important}}

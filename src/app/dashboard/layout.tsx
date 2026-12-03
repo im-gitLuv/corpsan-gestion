@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { useData } from "@/lib/store";
 import { DataProvider } from "@/lib/store";
 import { CurrencyProvider } from "@/components/CurrencyTools";
+import { BcvChip } from "@/components/BcvChip";
 
 function SideLink({ href, active, icon, children }: { href: string; active: boolean; icon: string[]; children: React.ReactNode }) {
   const reduceMotion = useReducedMotion();
@@ -86,6 +87,7 @@ function Topbar({ titulo }: { titulo: string }) {
   return (
     <header className="topbar">
       <h2>{titulo}</h2>
+      <BcvChip />
       {conn === "ok" && <span className="badge ok status">Conectado a Google Sheets</span>}
       {conn === "demo" && <span className="badge demo status">Modo demo local</span>}
       {conn === "cargando" && <span className="badge load status">Cargando…</span>}
