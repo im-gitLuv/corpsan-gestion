@@ -72,7 +72,7 @@ function Recibo() {
       {faltantes.length > 0 && <p className="no-print" role="alert" style={{ color: "var(--danger)", fontWeight: 700 }}>
         Antes de imprimir, completa en Talento Humano: {faltantes.join(", ")}.
       </p>}
-      {pago.Origen === "Historico Excel" && <p className="no-print tiny">Importes originales; fecha de ingreso según Talento Humano. Fuente: {pago.Fuente}. Estado: {pago.Estado}. {pago.Observaciones}</p>}
+      {pago.Origen === "Historico Excel" && <p className="no-print tiny">Pago cargado al sistema. Referencia: {pago.Fuente}. Estado: {pago.Estado}. {pago.Observaciones}</p>}
       {!fechaIngreso && <p className="no-print" role="alert">Completa la fecha de ingreso del trabajador en Talento Humano antes de imprimir.</p>}
       <ReciboHoja pago={pago} fechaIngreso={fechaIngreso} />
     </div>
@@ -95,8 +95,11 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
   const desde = pago.InicioPeriodo ? fmtFechaRecibo(pago.InicioPeriodo) : rango[0];
   const hasta = pago.FinPeriodo ? fmtFechaRecibo(pago.FinPeriodo) : rango[1];
   const tasa = Number(pago.TasaBCV) || 0;
-  const original = pago.Origen === "Historico Excel" ? JSON.parse(String(pago.CalculoHistorico)) : null;
-  const datos = original?.datosTrabajador || pago;
+  let original: Record<string, any> | null = null;
+  if (pago.Origen === "Historico Excel") {
+    try { original = JSON.parse(String(pago.CalculoHistorico)); } catch { /* La referencia importada es opcional. */ }
+  }
+  const datos = pago;
   const distribucionV2 = Number(pago.DistribucionVersion) >= 2;
   const salarioIntegral = Number(pago.SalarioIntegralUSD) || 0;
 
@@ -207,7 +210,7 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
             { cod: "111", nombre: "Cestaticket Socialista (Ley)", base: fmtPct(pago.PctCestaticket), usd: c.cesta },
             { cod: "112", nombre: "Bonificación Especial Asistencial", base: "Clausula 105 LOTTT", usd: c.asistencial },
           ])}
-          {Number(pago.DistribucionVersion)>=3 && filas([{cod:"113",nombre:"Comisiones",base:"Monto del pago",usd:Number(pago.ComisionesUSD)||0},{cod:"114",nombre:"Bono vacacional",base:"Monto del pago",usd:Number(pago.BonoVacacionalUSD)||0},{cod:"115",nombre:"Bonificación especial extraordinaria",base:"Monto del pago",usd:Number(pago.ExtraordinariaUSD)||0}])}
+          {filas([{cod:"113",nombre:"Comisiones",base:"Monto del pago",usd:Number(pago.ComisionesUSD)||0},{cod:"114",nombre:"Bono vacacional",base:"Monto del pago",usd:Number(pago.BonoVacacionalUSD)||0},{cod:"115",nombre:"Bonificación especial extraordinaria",base:"Monto del pago",usd:Number(pago.ExtraordinariaUSD)||0}])}
           {total("TOTAL ASIGNACIONES NO SALARIALES", c.totalC * tasa)}
 
           {deducciones.map((d) => (

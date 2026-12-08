@@ -136,14 +136,12 @@ export interface CalcNomina {
 
 export function calcNomina(p: Pago): CalcNomina {
   if (p.Origen === "Historico Excel") {
-    let snapshot: CalcNomina;
-    try { snapshot = JSON.parse(String(p.CalculoHistorico)); }
-    catch { throw new Error("El recibo histórico no contiene su detalle original"); }
+    // El detalle importado conserva los importes hasta editar, pero es opcional.
     const keys: (keyof CalcNomina)[] = ["dias", "lunes", "sueldo", "disp", "resp", "repr", "antig", "totalA", "totalB", "cesta", "asistencial", "totalC", "ivssBs", "paroBs", "faovBs", "islrBs", "anticiposBs", "totalDeduccBs", "totalAsignacionesBs", "netoBs", "netoUsd"];
-    if (keys.some((k) => typeof snapshot[k] !== "number" || !Number.isFinite(snapshot[k]))) {
-      throw new Error("El detalle del recibo histórico está incompleto");
-    }
-    return snapshot;
+    try {
+      const snapshot = JSON.parse(String(p.CalculoHistorico));
+      if (snapshot && keys.every(k => typeof snapshot[k] === "number" && Number.isFinite(snapshot[k]))) return snapshot;
+    } catch { /* Sin detalle de importación, se calcula desde los campos del pago. */ }
   }
   const n = (v: any, def = 0) => { const x = Number(v); return isNaN(x) ? def : x; };
   const { dias, lunes } = diasYlunes(String(p.Periodo));
@@ -165,8 +163,8 @@ export function calcNomina(p: Pago): CalcNomina {
   const totalB = limpieza + puntual + movilidad + coordin + (Number(p.DistribucionVersion) >= 3 ? si * n(p.PctProductiv) : distribucionV2 ? 0 : n(p.BonoProductiv));
 
   const cesta = si * n(p.PctCestaticket, PAGOS_DEFAULTS.PctCestaticket);
-  const asistencial = Number(p.DistribucionVersion) >= 3 ? si * n(p.PctAsistencial) : n(p.AsistencialUSD);
-  const totalC = cesta + asistencial + (Number(p.DistribucionVersion) >= 3 ? n(p.ComisionesUSD) + n(p.BonoVacacionalUSD) + n(p.ExtraordinariaUSD) : 0);
+  const asistencial = p.PctAsistencial !== undefined && p.PctAsistencial !== null && p.PctAsistencial !== "" ? si * n(p.PctAsistencial) : n(p.AsistencialUSD);
+  const totalC = cesta + asistencial + n(p.ComisionesUSD) + n(p.BonoVacacionalUSD) + n(p.ExtraordinariaUSD);
 
   const sueldoBs = sueldo * tasa;
   const ivssBs = (sueldoBs * 12 / 52) * n(p.PctIVSS, PAGOS_DEFAULTS.PctIVSS) * lunes;
@@ -293,4 +291,12 @@ export function auditarFechasIngreso(pagos: Pago[], personas: Record<string, any
     return {id:p.ID,periodo:p.Periodo,cedula:p.Cedula,nombre:persona?.nombre||p.Nombre||p.Cedula,fechaRegistro,fechaRecibo,fechaIVSS,
       estado: !persona?'Sin expediente':!fechaIVSS?'Falta fecha de ingreso':error||(fechaRegistro===fechaIVSS&&fechaRecibo===fechaIVSS?'Coincide':'Por corregir')};
   });
+}
+
+/** Abre un pago como registro editable, sin requerir el archivo ni el cálculo importado. */
+export function prepararPagoEditable(p: Pago): Pago {
+  const base = Number(p.SalarioIntegralUSD) || 0;
+  const asistencial = p.PctAsistencial !== undefined && p.PctAsistencial !== null && p.PctAsistencial !== '' ? Number(p.PctAsistencial) : base > 0 ? (Number(p.AsistencialUSD)||0)/base : 0;
+  return {...p, Periodo:String(p.Periodo).slice(0,7), Origen:'WebApp', PctAsistencial:asistencial,
+    ComisionesUSD:p.ComisionesUSD||0, BonoVacacionalUSD:p.BonoVacacionalUSD||0, ExtraordinariaUSD:p.ExtraordinariaUSD||0};
 }

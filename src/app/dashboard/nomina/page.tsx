@@ -28,7 +28,7 @@ import type { Empleado } from "@/lib/types";
 import {
   calcNomina, DISTRIBUCION_NOMINA, PAGOS_DEFAULTS, anticipoSemanas, distribucionDesde,
   fmtBs, fmtPct, mesNombre, r2, totalAnticipos,
-  validarDistribucion, fechaIngresoIVSS, type Pago,
+  validarDistribucion, fechaIngresoIVSS, prepararPagoEditable, type Pago,
 } from "@/lib/nomina";
 
 
@@ -102,9 +102,7 @@ export default function Nomina() {
   useEffect(() => { cargar(); }, [periodo, cargar]);
 
   function abrirEditor(pago: Pago) {
-    // Al corregir un importado se conserva su cálculo fuente y se deja una
-    // marca explícita de corrección; no se sobrescribe como histórico intacto.
-    setEdit(pago.Origen === "Historico Excel" ? { ...pago, Origen: "Historico Excel corregido" } : pago);
+    setEdit(prepararPagoEditable(pago));
   }
 
   async function cerrarMes() {
@@ -291,7 +289,7 @@ export default function Nomina() {
         </button>
       </div>
 
-      {pagosDelGrupo.some((p) => p.Origen === "Historico Excel") && <p className="tiny">Históricos importados como valores originales, pendientes de revisión. Las observaciones señalan diferencias del archivo fuente. El estado laboral se consulta en Talento Humano y no acredita el pago.</p>}
+      {pagosDelGrupo.some((p) => p.Origen === "Historico Excel") && <p className="tiny">Los pagos cargados pueden consultarse y editarse desde el sistema, incluso después del cierre.</p>}
       <div className="tbl-wrap">
         <table className="tbl">
           <thead>
@@ -324,7 +322,7 @@ export default function Nomina() {
                   <span className={"pill " + (String(p.Estado).toLowerCase() === "validado" || String(p.Estado).toLowerCase() === "pagado" ? "ok" : "wa")}>
                     {p.Estado || "Calculado"}
                   </span>
-                  {p.Observaciones && <details className="cell-details"><summary>Observaciones del original</summary><p>{p.Observaciones}</p></details>}
+                  {p.Observaciones && <details className="cell-details"><summary>Observaciones</summary><p>{p.Observaciones}</p></details>}
                 </td>
                 <td className="col-acc">
                   <div className="acc">
@@ -380,7 +378,7 @@ export default function Nomina() {
 
       <p className="tiny">
         La tasa y los importes se registran por período. La ficha actual se consulta en Talento Humano.
-        Los históricos conservan el detalle original del Excel, incluidas sus observaciones; no se recalculan con las reglas actuales.
+        Los pagos pueden editarse después del cierre; al guardar se recalculan el recibo y los totales.
         Abre el ícono de documento para consultar e imprimir el recibo.
       </p>
 
@@ -605,7 +603,7 @@ function conceptosDePago(p: Pago): { concepto: string; monto: number }[] {
     { concepto: "Bono por movilidad (transporte)", monto: bs(v2 ? si * (Number(p.PctMovilidad) || 0) : Number(p.BonoMovilidad) || 0) },
     { concepto: "Bono por coordinación", monto: bs(v2 ? si * (Number(p.PctCoordin) || 0) : Number(p.BonoCoordin) || 0) },
     { concepto: "Bono por productividad", monto: bs(Number(p.DistribucionVersion)>=3 ? si*(Number(p.PctProductiv)||0) : v2 ? 0 : Number(p.BonoProductiv)||0) },
-    ...([ ["Comisiones", "ComisionesUSD"], ["Bono vacacional", "BonoVacacionalUSD"], ["Bonificación especial extraordinaria", "ExtraordinariaUSD"] ].map(([concepto,key])=>({concepto,monto:Number(p.DistribucionVersion)>=3?bs(Number(p[key])||0):0}))),
+    ...([ ["Comisiones", "ComisionesUSD"], ["Bono vacacional", "BonoVacacionalUSD"], ["Bonificación especial extraordinaria", "ExtraordinariaUSD"] ].map(([concepto,key])=>({concepto,monto:bs(Number(p[key])||0)}))),
     { concepto: "Cestaticket socialista", monto: bs(c.cesta) },
     { concepto: "Bonificación especial asistencial", monto: bs(c.asistencial) },
     { concepto: "Deducción: IVSS", monto: c.ivssBs },
@@ -623,7 +621,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
   onGuardar: (p: Pago) => Promise<void>;
   onCerrar: () => void;
 }) {
-  const [form, setForm] = useState<Pago>({ ...pago });
+  const [form, setForm] = useState<Pago>(() => prepararPagoEditable(pago));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
 
@@ -657,12 +655,12 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
     if (!form.Cedula) return setError("Selecciona un trabajador");
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(form.Periodo)) return setError("Selecciona un período válido");
     if (!Number.isFinite(Number(form.TasaBCV)) || Number(form.TasaBCV) <= 0) return setError("Indica una tasa BCV mayor que cero");
-    if (!Number.isFinite(Number(form.SalarioIntegralUSD)) || Number(form.SalarioIntegralUSD) <= 0) return setError("Completa «Total remuneración» del trabajador en Talento Humano antes de registrar el pago");
-    if (nuevo && Number(form.DistribucionVersion) >= 3) {
+    if (!Number.isFinite(Number(form.SalarioIntegralUSD)) || Number(form.SalarioIntegralUSD) <= 0) return setError("Indica una remuneración base mayor que cero");
+    if ((nuevo || form.ActualizarDistribucion) && Number(form.DistribucionVersion) >= 3) {
       const distribucionError = validarDistribucion(form);
       if (distribucionError) return setError(distribucionError);
     }
-    if (Number(form.DistribucionVersion)>=3 && ["ComisionesUSD","BonoVacacionalUSD","ExtraordinariaUSD"].some(k=>!Number.isFinite(Number(form[k]||0))||Number(form[k]||0)<0)) return setError("Los montos adicionales deben ser números positivos o cero.");
+    if (["ComisionesUSD","BonoVacacionalUSD","ExtraordinariaUSD"].some(k=>!Number.isFinite(Number(form[k]||0))||Number(form[k]||0)<0)) return setError("Los montos adicionales deben ser números positivos o cero.");
     // Anticipos por semana: al informar cualquier semana, el total es la suma de las cuatro.
     const semanas = anticipoSemanas(form);
     const datos = semanas ? { ...form, AnticiposBs: r2(semanas.reduce((s, v) => s + v, 0)) } : form;
@@ -691,9 +689,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
         <button type="button" className="modal-close" aria-label="Cerrar" onClick={onCerrar}>×</button>
         <h3>{nuevo ? "Nuevo pago" : form.Nombre} — {mesNombre(form.Periodo)} de {form.Periodo.slice(0, 4)}</h3>
 
-        {pago.Origen === "Historico Excel corregido" && <p role="status" className="tiny" style={{ marginTop: -10 }}>
-          Estás corrigiendo un pago importado. El respaldo original se conserva en el registro; al guardar se recalcularán los importes con los datos corregidos.
-        </p>}
+        <p className="tiny">Puedes editar este pago aunque el mes esté cerrado. Al guardar se actualizarán el recibo y los totales con los valores ingresados.</p>
 
         {nuevo && <div className="form-section">
           <h4>Trabajador y período</h4>
@@ -729,18 +725,20 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
 
         <div className="form-section">
           <h4>Distribución fija de Talento Humano</h4>
-          <label>Remuneración base mensual (USD)<input disabled value={fmtBs(Number(form.SalarioIntegralUSD)||0)} /></label>
-          <p className="tiny">Porcentajes de solo lectura. Se modifican en el expediente de Talento Humano. Los pagos guardados conservan la distribución del momento del pago.</p>
+          <label>Remuneración base del pago (USD){nuevo ? <input disabled value={fmtBs(Number(form.SalarioIntegralUSD)||0)} /> : <NumberInput value={String(form.SalarioIntegralUSD ?? "")} onChange={v=>set("SalarioIntegralUSD",v)} />}</label>
+          <p className="tiny">Porcentajes de solo lectura. Se modifican en el expediente de Talento Humano. Puedes aplicar la distribución actual del trabajador cuando necesites actualizar este recibo.</p>
+          {!nuevo && trabajador && <button type="button" className="btn sm ghost" onClick={()=>setForm(f=>({...f,...distribucionDesde(trabajador),DistribucionVersion:3,ActualizarDistribucion:true}))}>Aplicar distribución actual de Talento Humano</button>}
+          {Number(form.DistribucionVersion)<2 && <div className="grid2">{P("Orden y limpieza (USD)","BonoLimpieza")}{P("Puntualidad (USD)","BonoPuntual")}{P("Movilidad (USD)","BonoMovilidad")}{P("Coordinación (USD)","BonoCoordin")}{P("Productividad (USD)","BonoProductiv")}</div>}
           <PayrollDistributionCards value={form} selected={!!form.Cedula} amount={Number(form.SalarioIntegralUSD)||0} />
         </div>
         <div className="form-section">
           <h4>Remuneraciones adicionales del pago</h4>
-          <p className="tiny">Porcentajes sobre la remuneración base, adicionales a la distribución fija de 100 %.</p>
-          {Number(form.DistribucionVersion)>=3 ? <>
+          <p className="tiny">Porcentajes sobre la remuneración base y montos adicionales de este pago.</p>
+          <>
             <PercentageBar label="Cestaticket (bono de alimentación)" value={Number(form.PctCestaticket)||0} amount={(Number(form.SalarioIntegralUSD)||0)*(Number(form.PctCestaticket)||0)} onChange={v=>set("PctCestaticket",v)} />
             <PercentageBar label="Bonificación especial asistencial" value={Number(form.PctAsistencial)||0} amount={calc.asistencial} onChange={v=>set("PctAsistencial",v)} />
             <div className="grid2">{P("Comisiones (USD)","ComisionesUSD")}{P("Bono vacacional (USD)","BonoVacacionalUSD")}{P("Bonificación especial extraordinaria (USD)","ExtraordinariaUSD")}</div>
-          </> : <p className="tiny">Registro anterior: cestaticket {fmtPct(form.PctCestaticket)} · Asistencial {fmtBs(Number(form.AsistencialUSD)||0)} USD. Conserva su esquema original.</p>}
+          </>
         </div>
 
         <div className="form-section">
@@ -764,6 +762,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
           </div>
         </div>
 
+        <div className="form-section"><h4>Observaciones del pago</h4><textarea value={String(form.Observaciones||'')} onChange={e=>set('Observaciones',e.target.value)} rows={3} /></div>
         <div className="form-section">
           <h4>Totales calculados (fórmulas de la plantilla)</h4>
           <div className="grid2">

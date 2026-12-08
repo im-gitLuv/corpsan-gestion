@@ -1032,7 +1032,8 @@ function calcNomina(p) {
     : g('BonoLimpieza') + g('BonoPuntual') + g('BonoMovilidad') + g('BonoCoordin') + g('BonoProductiv');
 
   const cesta = si * g('PctCestaticket');
-  const totalC = cesta + (g('DistribucionVersion')>=3 ? si*g('PctAsistencial')+g('ComisionesUSD')+g('BonoVacacionalUSD')+g('ExtraordinariaUSD') : g('AsistencialUSD'));
+  const asistencial=p.PctAsistencial!==undefined&&p.PctAsistencial!==null&&p.PctAsistencial!==''?si*g('PctAsistencial'):g('AsistencialUSD');
+  const totalC = cesta + asistencial + g('ComisionesUSD')+g('BonoVacacionalUSD')+g('ExtraordinariaUSD');
 
   const sueldoBs = sueldo * tasa;
   const ivssBs = (sueldoBs * 12 / 52) * g('PctIVSS') * dl.lunes;
@@ -1314,7 +1315,7 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
     if (!datos.Periodo || !datos.Cedula) return { ok: false, msg: 'Faltan Periodo o Cedula' };
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(datos.Periodo))) return { ok: false, msg: 'Período inválido' };
     if (!Number.isFinite(Number(datos.TasaBCV)) || Number(datos.TasaBCV) <= 0) return { ok: false, msg: 'Indica una tasa BCV positiva' };
-    if (datos.Origen === 'Historico Excel') return { ok: false, msg: 'Los históricos originales no se recalculan desde el editor' };
+
 
     if (crearSolo) {
       const personas = listar('activos').data.concat(listar('inactivos').data);
@@ -1354,15 +1355,19 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
     let filaReal=filaPorId||filaNatural;
     if (filaReal) {
       if (crearSolo) return { ok: false, msg: 'Ya existe un pago para este trabajador y período. Abre el registro existente para consultarlo o editarlo.' };
-      if (h.getRange(filaReal, PAGOS_HEADERS.indexOf('Origen') + 1).getValue() === 'Historico Excel') {
-        return { ok: false, msg: 'El registro es un histórico original y no puede sobrescribirse desde el editor' };
-      }
+
     }
-    if (!Number.isFinite(Number(datos.SalarioIntegralUSD)) || Number(datos.SalarioIntegralUSD) <= 0) return { ok: false, msg: 'La remuneración de Talento Humano debe ser mayor que cero' };
+    if (!Number.isFinite(Number(datos.SalarioIntegralUSD)) || Number(datos.SalarioIntegralUSD) <= 0) return { ok: false, msg: 'La remuneración base del pago debe ser mayor que cero' };
     if(filaReal){
       const original=h.getRange(filaReal,1,1,PAGOS_HEADERS.length).getValues()[0];
-      NOMINA_PROFILE_KEYS.concat(['DistribucionVersion','SalarioIntegralUSD']).forEach(function(k){datos[k]=original[PAGOS_HEADERS.indexOf(k)];});
-      if(Number(datos.DistribucionVersion)<3) ['PctCestaticket','AsistencialUSD','BonoLimpieza','BonoPuntual','BonoMovilidad','BonoCoordin','BonoProductiv'].forEach(function(k){datos[k]=original[PAGOS_HEADERS.indexOf(k)];});
+      // Los porcentajes fijos proceden del pago guardado o se actualizan explícitamente desde TH.
+      if(datos.ActualizarDistribucion){
+        const persona=listar('activos').data.concat(listar('inactivos').data).find(function(p){return cedulaCanon(p.cedula)===cedulaCanon(datos.Cedula);});
+        if(!persona)throw new Error('No existe el expediente para actualizar la distribución');
+        NOMINA_PROFILE_KEYS.forEach(function(k){datos[k]=Number(persona[k]);});datos.DistribucionVersion=3;validarPerfilNomina(datos);
+      }else NOMINA_PROFILE_KEYS.concat(['DistribucionVersion']).forEach(function(k){datos[k]=original[PAGOS_HEADERS.indexOf(k)];});
+      if(!datos.CalculoHistorico)datos.CalculoHistorico=original[PAGOS_HEADERS.indexOf('CalculoHistorico')];
+      if(!datos.Fuente)datos.Fuente=original[PAGOS_HEADERS.indexOf('Fuente')];
     } else if(!crearSolo){
       const persona=listar('activos').data.concat(listar('inactivos').data).find(function(p){return cedulaCanon(p.cedula)===cedulaCanon(datos.Cedula);});
       if(!persona)throw new Error('Trabajador sin expediente en Talento Humano');
@@ -1370,10 +1375,13 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
       datos.DistribucionVersion=3;datos.SalarioIntegralUSD=remuneracionRegistrada(persona);
     }
     if(!filaReal)validarPerfilNomina(datos);
-    if(Number(datos.DistribucionVersion)>=3){
+    if(datos.PctAsistencial===undefined || datos.PctAsistencial===null || datos.PctAsistencial==='') datos.PctAsistencial=Number(datos.AsistencialUSD||0)/Number(datos.SalarioIntegralUSD);
+    {
       ['PctCestaticket','PctAsistencial'].forEach(function(k){const v=Number(datos[k]||0);if(!Number.isFinite(v)||v<0||v>1)throw new Error('Porcentaje adicional inválido: '+k);datos[k]=v;});
-      ['ComisionesUSD','BonoVacacionalUSD','ExtraordinariaUSD'].forEach(function(k){const v=Number(datos[k]||0);if(!Number.isFinite(v)||v<0)throw new Error('Monto adicional inválido: '+k);datos[k]=v;});
+      ['ComisionesUSD','BonoVacacionalUSD','ExtraordinariaUSD','BonoLimpieza','BonoPuntual','BonoMovilidad','BonoCoordin','BonoProductiv'].forEach(function(k){const v=Number(datos[k]||0);if(!Number.isFinite(v)||v<0)throw new Error('Monto adicional inválido: '+k);datos[k]=v;});
     }
+    datos.Origen='WebApp';
+    datos.AsistencialUSD=Number(datos.SalarioIntegralUSD)*Number(datos.PctAsistencial||0);
     const calc=calcNomina(datos);
     let id=filaReal ? String(h.getRange(filaReal,1).getValue()||idBase) : idBase;
     if(!filaReal && idsUsados[id]){let suffix=2;while(idsUsados[idBase+'-'+suffix])suffix++;id=idBase+'-'+suffix;}

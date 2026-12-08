@@ -94,6 +94,38 @@ assert(back.pagosSave({...saved,PctSueldo:.3,PctProductiv:.1}).ok);
 const after=back.pagosList().data[0];
 assert.equal(after.PctSueldo,.2,'el pago conserva el snapshot de sus porcentajes');
 assert.equal(JSON.stringify(back.nominaPerfilMap()),profileBefore,'guardar un pago no modifica TH');
+
+// Los importados de meses ya cerrados son registros editables de la aplicación.
+const imported={...saved,Periodo:'2026-01',ID:'IMPORTADO-1',Origen:'Historico Excel',
+  DistribucionVersion:2,CalculoHistorico:JSON.stringify({...calc,netoUsd:9999}),Fuente:'Carga inicial',
+  PctAsistencial:'',AsistencialUSD:69};
+back.pagosSh().rows.push(headers.map(k=>imported[k]??''));
+const unchanged=JSON.stringify(back.pagosSh().rows);
+const draft=n.prepararPagoEditable(imported);
+assert.equal(JSON.stringify(back.pagosSh().rows),unchanged,'abrir el editor no modifica datos');
+assert.equal(draft.PctAsistencial,.1,'el importe asistencial anterior sigue disponible');
+assert.notEqual(n.calcNomina(draft).netoUsd,9999,'el cálculo importado no impone el resultado al editor');
+const correction={...draft,SalarioIntegralUSD:800,PctCestaticket:.12,PctAsistencial:.08,
+  ComisionesUSD:30,BonoVacacionalUSD:15,ExtraordinariaUSD:10,AnticipoS1:5,AnticipoS2:10,Observaciones:'Corregido'};
+assert(back.pagosSave(correction).ok);
+let reloaded=back.pagosList().data.find(p=>p.ID===imported.ID);
+assert.equal(back.pagosList().data.length,2,'se actualiza la misma fila, sin duplicados');
+assert.equal(reloaded.Origen,'WebApp');
+assert.equal(reloaded.SalarioIntegralUSD,800);
+assert.equal(reloaded.Observaciones,'Corregido');
+assert.equal(reloaded.NetoUSD,n.r2(n.calcNomina(correction).netoUsd),'vista previa y dato guardado coinciden');
+assert.equal(n.r2(n.calcNomina(reloaded).netoUsd),reloaded.NetoUSD,'reabrir e imprimir usan el cálculo corregido');
+assert.equal(reloaded.Fuente,'Carga inicial','la procedencia es solo una referencia');
+assert(back.pagosSave({...reloaded,Origen:'Historico Excel',CalculoHistorico:'sin detalle',ExtraordinariaUSD:25}).ok,'ni la marca ni el JSON original bloquean el guardado');
+reloaded=back.pagosList().data.find(p=>p.ID===imported.ID);
+assert(back.pagosSave({...reloaded,ActualizarDistribucion:true,PctSueldo:1}).ok);
+reloaded=back.pagosList().data.find(p=>p.ID===imported.ID);
+assert.equal(reloaded.DistribucionVersion,3);
+assert.equal(reloaded.PctSueldo,employee.PctSueldo,'actualizar porcentajes consulta TH, sin aceptar valores ajenos');
+assert.equal(reloaded.PctCestaticket,.12,'los adicionales editados permanecen');
+assert.equal(JSON.stringify(back.nominaPerfilMap()),profileBefore,'editar recibos no cambia la ficha de TH');
+assert.equal(n.calcNomina({...pago,Origen:'Historico Excel',CalculoHistorico:'incompleto'}).netoUsd,calc.netoUsd,'sin JSON importado se usan los campos del sistema');
+console.log('EDICIÓN PASS: importados y meses cerrados, misma fila, adicionales, recálculo, reapertura y procedencia opcional.');
 console.log('BACKEND NÓMINA PASS: migración no destructiva, porcentajes flexibles, bloqueo de perfiles desde pagos y paridad de importes.');
 
 for(const field of n.DISTRIBUCION_NOMINA){
