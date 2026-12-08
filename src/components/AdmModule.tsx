@@ -33,17 +33,28 @@ interface Props {
   celda?: (key: string, fila: AdmRow) => ReactNode | undefined;
   accionesExtra?: (fila: AdmRow) => ReactNode;
   panelSuperior?: ReactNode;
+  /** Botones adicionales junto a «+ Nuevo» (p. ej. cargar personal, importar CSV). */
+  accionesEncabezado?: ReactNode;
+  /** Señal externa para abrir el formulario nuevo (contador que cambia). */
+  senalAbrir?: number;
+  /** Valores iniciales para el próximo registro nuevo (p. ej. datos del personal de TH). */
+  prefill?: AdmRow | null;
 }
 
 export default function AdmModule({
   api, coleccion, titulo, descripcion, textoNuevo, busqueda, bancos,
-  columnasExtra = [], celda, accionesExtra, panelSuperior,
+  columnasExtra = [], celda, accionesExtra, panelSuperior, accionesEncabezado, senalAbrir, prefill,
 }: Props) {
   const def = ADM_COLECCIONES[coleccion];
   const { toast } = useToast();
   const [q, setQ] = useState("");
   const [modal, setModal] = useState<{ abierto: boolean; fila: AdmRow | null }>({ abierto: false, fila: null });
   const [guardando, setGuardando] = useState(false);
+
+  // Un módulo externo (p. ej. «Cargar personal» de Talento Humano) puede pedir abrir el formulario.
+  useEffect(() => {
+    if (senalAbrir) setModal({ abierto: true, fila: null });
+  }, [senalAbrir]);
 
   const filas = useMemo(() => {
     const orden = def.orden || "Fecha";
@@ -90,9 +101,12 @@ export default function AdmModule({
           <h4>{titulo}</h4>
           {descripcion && <p>{descripcion}</p>}
         </div>
-        <button className="btn sm" onClick={() => setModal({ abierto: true, fila: null })} disabled={!api.listo}>
-          {textoNuevo || "+ Nuevo registro"}
-        </button>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          {accionesEncabezado}
+          <button className="btn sm" onClick={() => setModal({ abierto: true, fila: null })} disabled={!api.listo}>
+            {textoNuevo || "+ Nuevo registro"}
+          </button>
+        </div>
       </div>
 
       {panelSuperior}
@@ -140,6 +154,7 @@ export default function AdmModule({
         abierto={modal.abierto}
         coleccion={coleccion}
         fila={modal.fila}
+        prefill={modal.fila ? null : prefill}
         siguiente={api.siguiente[coleccion] || ""}
         bancos={bancos}
         guardando={guardando}
@@ -171,11 +186,12 @@ function celdaPorDefecto(c: AdmCampo, f: AdmRow): ReactNode {
 // Formulario modal dirigido por el mismo esquema
 // ─────────────────────────────────────────────
 function AdmForm({
-  abierto, coleccion, fila, siguiente, bancos, guardando, onCerrar, onEnviar,
+  abierto, coleccion, fila, prefill, siguiente, bancos, guardando, onCerrar, onEnviar,
 }: {
   abierto: boolean;
   coleccion: string;
   fila: AdmRow | null;
+  prefill?: AdmRow | null;
   siguiente: string;
   bancos?: string[];
   guardando: boolean;
@@ -188,13 +204,14 @@ function AdmForm({
 
   useEffect(() => {
     if (!abierto) return;
+    const fuente = fila || prefill || null;
     const init: AdmRow = {};
-    def.campos.forEach((c) => { init[c.key] = fila ? (fila[c.key] ?? "") : ""; });
+    def.campos.forEach((c) => { init[c.key] = fuente ? (fuente[c.key] ?? "") : ""; });
     // Selects sin opción vacía: el estado nace en la primera opción (la que muestra el navegador).
     def.campos.forEach((c) => {
-      if (!fila && c.tipo === "select" && c.opciones && !c.opciones.includes("") && !init[c.key]) init[c.key] = c.opciones[0];
+      if (!fuente && c.tipo === "select" && c.opciones && !c.opciones.includes("") && !init[c.key]) init[c.key] = c.opciones[0];
     });
-    if (!fila && coleccion === "RECIBOS") { init.Tipo = "Servicio"; init.PctRetencion = ADM_RETENCION_RECIBO.Servicio; init.Estado = "Emitido"; }
+    if (!fuente && coleccion === "RECIBOS") { init.Tipo = "Servicio"; init.PctRetencion = ADM_RETENCION_RECIBO.Servicio; init.Estado = "Emitido"; }
     if (!fila && coleccion === "COMPRAS") { init.Tipo = "Compra"; init.Documento = "Factura"; init.FormaPago = "Transferencia"; }
     if (!fila && coleccion === "COTIZACIONES") { init.Moneda = "USD"; init.Estatus = "En elaboración"; }
     if (!fila && coleccion === "FACTURAS") { init.Cobrada = "NO"; }
@@ -205,7 +222,7 @@ function AdmForm({
     if (!fila && coleccion === "POLIZAS") { init.Tipo = "Póliza"; }
     setForm(init);
     setError("");
-  }, [abierto, fila, def, coleccion]);
+  }, [abierto, fila, prefill, def, coleccion]);
 
   if (!abierto) return null;
 
