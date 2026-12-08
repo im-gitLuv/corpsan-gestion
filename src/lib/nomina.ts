@@ -47,6 +47,8 @@ export interface Pago {
 }
 
 export const PAGOS_DEFAULTS = {
+  // Valores iniciales de la plantilla; los topes máximos por concepto
+  // (imagen 1) se aplican en DISTRIBUCION_NOMINA y en NOMINA_PROFILE_MAX.
   PctSueldo: 0.2, PctDisp: 0.1, PctResp: 0.15, PctRepr: 0, PctAntig: 0.08,
   DistribucionVersion: 2,
   PctLimpieza: 0.05, PctPuntual: 0.02, PctMovilidad: 0.05, PctCoordin: 0.15,
@@ -56,15 +58,16 @@ export const PAGOS_DEFAULTS = {
 };
 
 export const DISTRIBUCION_NOMINA = [
-  { key: "PctSueldo", label: "Sueldo básico", max: 0.20, referencias: [0.20, 0.18, 0.16, 0.15] },
+  // Topes según la tabla manuscrita de administración (imagen 1, columna PESO).
+  { key: "PctSueldo", label: "Sueldo básico", max: 0.30, referencias: [0.30, 0.20, 0.18, 0.16, 0.15] },
   { key: "PctDisp", label: "Prima por disponibilidad", max: 0.10, referencias: [0.10, 0.05, 0.03, 0] },
   { key: "PctResp", label: "Prima por responsabilidad", max: 0.15, referencias: [0.15, 0.10, 0.05, 0] },
   { key: "PctRepr", label: "Prima por representación", max: 0.15, referencias: [0.15, 0.10, 0.05, 0] },
   { key: "PctAntig", label: "Prima por antigüedad", max: 0.10, referencias: [0.10, 0.05, 0.03, 0] },
   { key: "PctCestaticket", label: "Cestaticket", max: 0.20, referencias: [0.20, 0.18, 0.16, 0.15] },
-  { key: "PctLimpieza", label: "Orden y limpieza", max: 0.05, referencias: [0.05, 0.04, 0.03, 0] },
-  { key: "PctPuntual", label: "Puntualidad", max: 0.02, referencias: [0.02, 0.015, 0.01, 0] },
-  { key: "PctMovilidad", label: "Movilidad (transporte)", max: 0.05, referencias: [0.05, 0.03, 0.02, 0] },
+  { key: "PctLimpieza", label: "Orden y limpieza", max: 0.15, referencias: [0.15, 0.05, 0.04, 0.03, 0] },
+  { key: "PctPuntual", label: "Puntualidad", max: 0.15, referencias: [0.15, 0.02, 0.015, 0.01, 0] },
+  { key: "PctMovilidad", label: "Movilidad (transporte)", max: 0.15, referencias: [0.15, 0.05, 0.03, 0.02, 0] },
   { key: "PctCoordin", label: "Coordinación", max: 0.15, referencias: [0.15, 0.10, 0.08, 0] },
 ] as const;
 
@@ -205,11 +208,11 @@ const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "s
 
 export function mesNombre(periodo: string): string {
   const m = Number(String(periodo).slice(5, 7));
-  return MESES[m - 1] || "";
+  return MESES - 1] || "";
 }
 export function mesCorto(periodo: string): string {
   const m = Number(String(periodo).slice(5, 7));
-  return MESES_CORTOS[m - 1] || "";
+  return MESES_CORTOS - 1] || "";
 }
 export function anioDe(periodo: string): string {
   return String(periodo).slice(0, 4);
