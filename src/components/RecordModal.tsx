@@ -8,9 +8,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { COLS, GROUPS, HIDDEN_KEYS, type ColDef } from "@/lib/columns";
 import {
-  DISTRIBUCION_NOMINA, PAGOS_DEFAULTS, fmtPct, opcionesPorcentaje,
-  totalDistribucion, validarDistribucion,
+  PAGOS_DEFAULTS, distribucionDesde, equilibrarDistribucion, validarDistribucion,
 } from "@/lib/nomina";
+import PayrollDistribution, { usePayrollLimits } from "@/components/PayrollDistribution";
 import NumberInput from "@/components/NumberInput";
 import type { Empleado, HojaTH } from "@/lib/types";
 
@@ -26,6 +26,7 @@ const MONTH_KEYS = new Set(COLS.filter((c) => c.type === "month").map((c) => c.k
 const NUM_KEYS = new Set(COLS.filter((c) => c.type === "number").map((c) => c.key));
 
 export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerrar }: Props) {
+  const { limits, ready, error: limitsError } = usePayrollLimits();
   const [form, setForm] = useState<Record<string, any>>({});
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -44,19 +45,16 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
       const fallback = c.group === "distribucionNomina" ? PAGOS_DEFAULTS[c.key as keyof typeof PAGOS_DEFAULTS] : "";
       init[c.key] = empleado ? empleado[c.key] ?? fallback : fallback;
     });
+    Object.assign(init, equilibrarDistribucion(distribucionDesde(empleado || {}), limits));
+    if (empleado?.totalRemuneracion) init.sueldoMensual = empleado.totalRemuneracion;
+    ["bonoAlimentacion", "ayudaUnica", "comisiones", "bonoVacacional", "otros"].forEach(k=>init[k]="");
     setForm(init);
     setError("");
-  }, [abierto, empleado]);
+  }, [abierto, empleado, limits]);
 
   const total = useMemo(() => {
-    const s = Number(form.sueldoMensual) || 0;
-    const b = Number(form.bonoAlimentacion) || 0;
-    const a = Number(form.ayudaUnica) || 0;
-    const c = Number(form.comisiones) || 0;
-    const v = Number(form.bonoVacacional) || 0;
-    const o = Number(form.otros) || 0;
-    return s + b + a + c + v + o;
-  }, [form.sueldoMensual, form.bonoAlimentacion, form.ayudaUnica, form.comisiones, form.bonoVacacional, form.otros]);
+    return Number(form.sueldoMensual) || 0;
+  }, [form.sueldoMensual]);
 
   if (!abierto) return null;
 
@@ -69,14 +67,15 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
       setError("Nombre y Apellido y Cédula son obligatorios");
       return;
     }
-    const distribucionError = validarDistribucion(form);
+    const distribucionError = validarDistribucion(form, limits);
     if (distribucionError) {
       setError(distribucionError);
       return;
     }
+    if (!ready) { setError(limitsError || "Cargando topes globales…"); return; }
     const data: Record<string, any> = {};
     COLS.forEach((c) => {
-      if (c.key === "n" || HIDDEN_KEYS.has(c.key)) return;
+      if (c.key === "n" || c.key === "reciboAnio") return;
       let v = form[c.key] ?? "";
       if (NUM_KEYS.has(c.key)) v = v === "" ? "" : Number(v);
       if (c.key === "totalRemuneracion") v = total || "";
@@ -114,18 +113,15 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
                 {camposDe(g.key).filter((c) => c.full).map(renderCampo)}
               </div>
             )}
-            {g.key !== "datos" && g.key !== "recibos" && (
+            {g.key !== "datos" && g.key !== "recibos" && g.key !== "distribucionNomina" && (
               <>
-                {g.key === "distribucionNomina" && <p className="tiny" style={{ marginTop: 0 }}>
-                  Estos porcentajes son propios del trabajador. Nómina los aplicará automáticamente sobre la remuneración total.
-                  Cada concepto respeta el máximo de la tabla y la suma debe ser 100 %.
-                </p>}
                 <div className="grid2">{camposDe(g.key).map(renderCampo)}</div>
-                {g.key === "distribucionNomina" && <p className="tiny">
-                  Total distribuido: <b>{fmtPct(totalDistribucion(form))}</b>
-                </p>}
               </>
             )}
+            {g.key === "distribucionNomina" && <>
+              {limitsError && <p role="alert">{limitsError}</p>}
+              <PayrollDistribution value={form} limits={limits} amount={total} onChange={ready ? v=>setForm(f=>({...f,...v})) : undefined} />
+            </>}
             {g.key === "recibos" && (
               <>
                 <p className="tiny" style={{ marginTop: 0, marginBottom: 10 }}>
@@ -173,20 +169,7 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
       );
     }
     if (c.type === "select") {
-      if (c.group === "distribucionNomina") {
-        const config = DISTRIBUCION_NOMINA.find((field) => field.key === c.key)!;
-        return (
-          <label key={c.key} className={cls}>{c.label} · máximo {fmtPct(config.max)}
-            <select value={String(v)} onChange={(e) => set(c.key, Number(e.target.value))}>
-              {opcionesPorcentaje(config.max).map((option) => (
-                <option key={option} value={option}>
-                  {fmtPct(option)}{config.referencias.includes(option as never) ? " · tabla" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        );
-      }
+
       return (
         <label key={c.key} className={cls}>{c.label}
           <select value={String(v)} onChange={(e) => set(c.key, e.target.value)}>

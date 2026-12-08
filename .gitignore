@@ -39,3 +39,6 @@ next-env.d.ts
 
 # oficina temporales
 ~$*
+
+# salida de verificación de nómina
+/.next-payroll/

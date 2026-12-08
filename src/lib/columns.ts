@@ -94,7 +94,7 @@ export const COLS: ColDef[] = [
 
   // ── REMUNERACIÓN (cols 33-41)
   { key: "salarioSemanal", label: "Salario Semanal", type: "number", group: "remuneracion" },
-  { key: "sueldoMensual", label: "Sueldo Mensual", type: "number", group: "remuneracion", table: true },
+  { key: "sueldoMensual", label: "Remuneración mensual base", type: "number", group: "remuneracion", table: true },
   { key: "bonoAlimentacion", label: "Bono de Alimentación", type: "number", group: "remuneracion" },
   { key: "ayudaUnica", label: "Ayuda Única Especial", type: "number", group: "remuneracion" },
   { key: "totalRemuneracion", label: "Total Remuneración", type: "number", group: "remuneracion", table: true },
@@ -109,11 +109,12 @@ export const COLS: ColDef[] = [
   { key: "PctResp", label: "Prima por responsabilidad", type: "select", group: "distribucionNomina" },
   { key: "PctRepr", label: "Prima por representación", type: "select", group: "distribucionNomina" },
   { key: "PctAntig", label: "Prima por antigüedad", type: "select", group: "distribucionNomina" },
-  { key: "PctCestaticket", label: "Cestaticket", type: "select", group: "distribucionNomina" },
   { key: "PctLimpieza", label: "Orden y limpieza", type: "select", group: "distribucionNomina" },
   { key: "PctPuntual", label: "Puntualidad", type: "select", group: "distribucionNomina" },
   { key: "PctMovilidad", label: "Movilidad (transporte)", type: "select", group: "distribucionNomina" },
   { key: "PctCoordin", label: "Coordinación", type: "select", group: "distribucionNomina" },
+
+  { key: "PctProductiv", label: "Bonificación por productividad", type: "number", group: "distribucionNomina" },
 
   // col 42 del sheet ("2026") — no se edita desde la app
   { key: "reciboAnio", label: "Año", type: "text", group: "recibos" },
@@ -134,7 +135,7 @@ export const COLS: ColDef[] = [
 ];
 
 /** Claves de los campos que no se muestran/editan en el formulario. */
-export const HIDDEN_KEYS = new Set(["reciboAnio"]);
+export const HIDDEN_KEYS = new Set(["reciboAnio", "bonoAlimentacion", "ayudaUnica", "comisiones", "bonoVacacional", "otros"]);
 
 export const colByKey: Record<string, ColDef> = Object.fromEntries(
   COLS.map((c) => [c.key, c])

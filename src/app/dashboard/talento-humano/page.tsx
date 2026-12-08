@@ -8,6 +8,7 @@ import { CurrencyValue } from "@/components/CurrencyTools";
  */
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { PayrollLimitsEditor } from "@/components/PayrollDistribution";
 import RecordModal from "@/components/RecordModal";
 import { Ic, Icons } from "@/components/icons";
 import { useToast } from "@/components/Toaster";
@@ -62,6 +63,7 @@ export default function TalentoHumano() {
     <div>
       {conn === "demo" && <p className="demo-notice">Demostración: este personal es ficticio y se guarda solo en este navegador.</p>}
 
+      <PayrollLimitsEditor />
       <div className="toolbar">
         <div className="tabs">
           <button className={hoja === "activos" ? "active" : ""} onClick={() => setHoja("activos")}>

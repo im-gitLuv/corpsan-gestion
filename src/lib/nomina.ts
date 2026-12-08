@@ -26,6 +26,11 @@ export interface Pago {
   PctPuntual?: number | string;
   PctMovilidad?: number | string;
   PctCoordin?: number | string;
+  PctProductiv?: number | string;
+  PctAsistencial?: number | string;
+  ComisionesUSD?: number | string;
+  BonoVacacionalUSD?: number | string;
+  ExtraordinariaUSD?: number | string;
   BonoLimpieza?: number | string;
   BonoPuntual?: number | string;
   BonoMovilidad?: number | string;
@@ -50,10 +55,10 @@ export const PAGOS_DEFAULTS = {
   // Valores iniciales de la plantilla; los topes máximos por concepto
   // (imagen 1) se aplican en DISTRIBUCION_NOMINA y en NOMINA_PROFILE_MAX.
   PctSueldo: 0.2, PctDisp: 0.1, PctResp: 0.15, PctRepr: 0, PctAntig: 0.08,
-  DistribucionVersion: 2,
+  DistribucionVersion: 3, PctProductiv: 0.2,
   PctLimpieza: 0.05, PctPuntual: 0.02, PctMovilidad: 0.05, PctCoordin: 0.15,
   BonoLimpieza: 0, BonoPuntual: 0, BonoMovilidad: 0, BonoCoordin: 0, BonoProductiv: 0,
-  PctCestaticket: 0.2, AsistencialUSD: 0,
+  PctCestaticket: 0, PctAsistencial: 0, AsistencialUSD: 0, ComisionesUSD: 0, BonoVacacionalUSD: 0, ExtraordinariaUSD: 0,
   PctIVSS: 0.04, PctParo: 0.005, PctFAOV: 0.01, PctISLR: 0.1232, AnticiposBs: 0,
 };
 
@@ -64,11 +69,11 @@ export const DISTRIBUCION_NOMINA = [
   { key: "PctResp", label: "Prima por responsabilidad", max: 0.15, referencias: [0.15, 0.10, 0.05, 0] },
   { key: "PctRepr", label: "Prima por representación", max: 0.15, referencias: [0.15, 0.10, 0.05, 0] },
   { key: "PctAntig", label: "Prima por antigüedad", max: 0.10, referencias: [0.10, 0.05, 0.03, 0] },
-  { key: "PctCestaticket", label: "Cestaticket", max: 0.20, referencias: [0.20, 0.18, 0.16, 0.15] },
-  { key: "PctLimpieza", label: "Orden y limpieza", max: 0.15, referencias: [0.15, 0.05, 0.04, 0.03, 0] },
-  { key: "PctPuntual", label: "Puntualidad", max: 0.15, referencias: [0.15, 0.02, 0.015, 0.01, 0] },
-  { key: "PctMovilidad", label: "Movilidad (transporte)", max: 0.15, referencias: [0.15, 0.05, 0.03, 0.02, 0] },
-  { key: "PctCoordin", label: "Coordinación", max: 0.15, referencias: [0.15, 0.10, 0.08, 0] },
+  { key: "PctLimpieza", label: "Bonificación por orden y limpieza", max: 0.15, referencias: [0.15, 0.05, 0.04, 0.03, 0] },
+  { key: "PctPuntual", label: "Bonificación por puntualidad", max: 0.15, referencias: [0.15, 0.02, 0.015, 0.01, 0] },
+  { key: "PctMovilidad", label: "Bonificación por movilidad (transporte)", max: 0.15, referencias: [0.15, 0.05, 0.03, 0.02, 0] },
+  { key: "PctCoordin", label: "Bonificación por coordinación", max: 0.15, referencias: [0.15, 0.10, 0.08, 0] },
+  { key: "PctProductiv", label: "Bonificación por productividad", max: 0.25, referencias: [] },
 ] as const;
 
 export type DistribucionKey = typeof DISTRIBUCION_NOMINA[number]["key"];
@@ -81,18 +86,18 @@ export function opcionesPorcentaje(max: number): number[] {
 }
 
 export function distribucionDesde(source: Record<string, any>): Record<DistribucionKey, number> {
-  return Object.fromEntries(DISTRIBUCION_NOMINA.map(({ key }) => [key, Number(source[key] ?? PAGOS_DEFAULTS[key])])) as Record<DistribucionKey, number>;
+  return Object.fromEntries(DISTRIBUCION_NOMINA.map(({ key }) => [key, Number(source[key] ?? (key === "PctProductiv" ? source.PctCestaticket ?? PAGOS_DEFAULTS[key] : PAGOS_DEFAULTS[key]))])) as Record<DistribucionKey, number>;
 }
 
 export function totalDistribucion(source: Record<string, any>): number {
-  return DISTRIBUCION_NOMINA.reduce((total, { key }) => total + (Number(source[key]) || 0), 0);
+  return Math.round(DISTRIBUCION_NOMINA.reduce((total, { key }) => total + (Number(source[key]) || 0), 0) * 1000000) / 1000000;
 }
 
-export function validarDistribucion(source: Record<string, any>): string {
+export function validarDistribucion(source: Record<string, any>, limites: Record<string, number> = LIMITES_NOMINA): string {
   for (const field of DISTRIBUCION_NOMINA) {
     const value = Number(source[field.key]);
-    if (!Number.isFinite(value) || value < 0 || value > field.max + 0.000001) {
-      return `${field.label} debe estar entre 0 % y ${fmtPct(field.max)}`;
+    if (!Number.isFinite(value) || value < 0 || value > limites[field.key] + 0.000001) {
+      return `${field.label} debe estar entre 0 % y ${fmtPct(limites[field.key])}`;
     }
   }
   const total = totalDistribucion(source);
@@ -165,11 +170,11 @@ export function calcNomina(p: Pago): CalcNomina {
   const puntual = distribucionV2 ? si * n(p.PctPuntual) : n(p.BonoPuntual);
   const movilidad = distribucionV2 ? si * n(p.PctMovilidad) : n(p.BonoMovilidad);
   const coordin = distribucionV2 ? si * n(p.PctCoordin) : n(p.BonoCoordin);
-  const totalB = limpieza + puntual + movilidad + coordin + (distribucionV2 ? 0 : n(p.BonoProductiv));
+  const totalB = limpieza + puntual + movilidad + coordin + (Number(p.DistribucionVersion) >= 3 ? si * n(p.PctProductiv) : distribucionV2 ? 0 : n(p.BonoProductiv));
 
   const cesta = si * n(p.PctCestaticket, PAGOS_DEFAULTS.PctCestaticket);
-  const asistencial = n(p.AsistencialUSD);
-  const totalC = cesta + asistencial;
+  const asistencial = Number(p.DistribucionVersion) >= 3 ? si * n(p.PctAsistencial) : n(p.AsistencialUSD);
+  const totalC = cesta + asistencial + (Number(p.DistribucionVersion) >= 3 ? n(p.ComisionesUSD) + n(p.BonoVacacionalUSD) + n(p.ExtraordinariaUSD) : 0);
 
   const sueldoBs = sueldo * tasa;
   const ivssBs = (sueldoBs * 12 / 52) * n(p.PctIVSS, PAGOS_DEFAULTS.PctIVSS) * lunes;
@@ -237,4 +242,30 @@ export function fmtCedula(v: any): string {
   const s = String(v ?? "").replace(/[^0-9]/g, "");
   if (!s) return "—";
   return "V- " + s.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+export const LIMITES_NOMINA: Record<string, number> = Object.fromEntries(DISTRIBUCION_NOMINA.map(f => [f.key, f.max]));
+/** Reparte en centésimas de punto porcentual; nunca supera topes ni pierde el 100 %. */
+export function equilibrarDistribucion(source: Record<string, any>, limites = LIMITES_NOMINA, cambio?: { key: string; valor: number }): Record<string, number> {
+  const keys = DISTRIBUCION_NOMINA.map(f => f.key);
+  const caps = keys.map(k => Math.floor((limites[k] ?? 0) * 10000 + 0.00001));
+  if (caps.reduce((a,b)=>a+b,0) < 10000) throw new Error("Los topes deben permitir distribuir al menos 100 %.");
+  const values = keys.map((k,i) => Math.max(0, Math.min(caps[i], Math.round((Number(source[k]) || 0)*10000))));
+  const selected = cambio ? keys.indexOf(cambio.key as DistribucionKey) : -1;
+  if (selected >= 0 && cambio) {
+    const min = Math.max(0, 10000 - caps.reduce((sum,c,i)=>sum+(i===selected?0:c),0));
+    values[selected] = Math.max(min, Math.min(caps[selected], Math.round(cambio.valor * 10000)));
+  }
+  let delta = 10000 - values.reduce((a,b)=>a+b,0);
+  while (delta) {
+    const eligible = keys.map((_,i)=>i).filter(i=>i!==selected && (delta>0 ? values[i]<caps[i] : values[i]>0));
+    if (!eligible.length) throw new Error("No hay capacidad para completar el 100 %.");
+    const part = Math.max(1, Math.floor(Math.abs(delta)/eligible.length));
+    for (const i of eligible) {
+      const amount = Math.min(Math.abs(delta),part,delta>0?caps[i]-values[i]:values[i]);
+      values[i] += delta>0?amount:-amount; delta += delta>0?-amount:amount;
+      if (!delta) break;
+    }
+  }
+  return Object.fromEntries(keys.map((k,i)=>[k,values[i]/10000]));
 }

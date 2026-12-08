@@ -9,6 +9,7 @@
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useData } from "@/lib/store";
+import { DISTRIBUCION_NOMINA, distribucionDesde, fmtPct } from "@/lib/nomina";
 import { docsCompletos } from "@/lib/columns";
 import type { Empleado } from "@/lib/types";
 
@@ -147,27 +148,11 @@ function Ficha() {
           </tbody>
         </table>
 
-        <div className="rcb-seccion">REMUNERACIÓN (USD)</div>
-        <table className="fch-tabla">
-          <tbody>
-            <tr>
-              {fila("Salario Semanal", usd(persona.salarioSemanal))}
-              {fila("Sueldo Mensual", usd(persona.sueldoMensual))}
-            </tr>
-            <tr>
-              {fila("Bono de Alimentación", usd(persona.bonoAlimentacion))}
-              {fila("Ayuda Única Especial", usd(persona.ayudaUnica))}
-            </tr>
-            <tr>
-              {fila("Comisiones", usd(persona.comisiones))}
-              {fila("Bono Vacacional", usd(persona.bonoVacacional))}
-            </tr>
-            <tr>
-              {fila("Otros", usd(persona.otros))}
-              <td className="fch-label">Total Remuneración:</td><td className="fch-val"><b>{usd(persona.totalRemuneracion)}</b></td>
-            </tr>
-          </tbody>
-        </table>
+        <div className="rcb-seccion">REMUNERACIÓN BASE (USD)</div>
+        <table className="fch-tabla"><tbody><tr>{fila("Salario semanal",usd(persona.salarioSemanal))}{fila("Remuneración mensual base",usd(persona.totalRemuneracion))}</tr></tbody></table>
+        <div className="rcb-seccion">DISTRIBUCIÓN FIJA DE NÓMINA</div>
+        <table className="fch-tabla"><tbody>{DISTRIBUCION_NOMINA.map(f=><tr key={f.key}>{fila(f.label,fmtPct(distribucionDesde(persona)[f.key]))}{fila("Monto mensual (USD)",usd((Number(persona.totalRemuneracion)||0)*distribucionDesde(persona)[f.key]))}</tr>)}</tbody></table>
+        <p className="tiny">Los conceptos variables se registran individualmente en cada pago.</p>
 
         <div className="rcb-seccion">CONSTANCIAS Y DOCUMENTOS ({okDocs}/{totalDocs} completos)</div>
         <table className="fch-tabla fch-docs">

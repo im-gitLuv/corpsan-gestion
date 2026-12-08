@@ -187,6 +187,7 @@ function ReciboHoja({ pago }: { pago: Pago }) {
             { cod: "102", nombre: "Bono por Puntualidad", base: fmtPct(pago.PctPuntual), usd: salarioIntegral * (Number(pago.PctPuntual) || 0) },
             { cod: "103", nombre: "Bono por Movilidad (Transporte)", base: fmtPct(pago.PctMovilidad), usd: salarioIntegral * (Number(pago.PctMovilidad) || 0) },
             { cod: "104", nombre: "Bono por Coordinación", base: fmtPct(pago.PctCoordin), usd: salarioIntegral * (Number(pago.PctCoordin) || 0) },
+            ...(Number(pago.DistribucionVersion)>=3 ? [{cod:"105",nombre:"Bono por Productividad",base:fmtPct(pago.PctProductiv),usd:salarioIntegral*(Number(pago.PctProductiv)||0)}] : []),
           ] : [
             { cod: "101", nombre: "Bono por Orden y Limpieza", base: "Según Tabla", usd: Number(pago.BonoLimpieza) || 0 },
             { cod: "102", nombre: "Bono por Puntualidad", base: "Según Tabla", usd: Number(pago.BonoPuntual) || 0 },
@@ -198,8 +199,9 @@ function ReciboHoja({ pago }: { pago: Pago }) {
 
           {filas([
             { cod: "111", nombre: "Cestaticket Socialista (Ley)", base: fmtPct(pago.PctCestaticket), usd: c.cesta },
-            { cod: "112", nombre: "Bonificación Especial Asistencial", base: "Clausula 105 LOTTT", usd: Number(pago.AsistencialUSD) || 0 },
+            { cod: "112", nombre: "Bonificación Especial Asistencial", base: "Clausula 105 LOTTT", usd: c.asistencial },
           ])}
+          {Number(pago.DistribucionVersion)>=3 && filas([{cod:"113",nombre:"Comisiones",base:"Monto del pago",usd:Number(pago.ComisionesUSD)||0},{cod:"114",nombre:"Bono vacacional",base:"Monto del pago",usd:Number(pago.BonoVacacionalUSD)||0},{cod:"115",nombre:"Bonificación especial extraordinaria",base:"Monto del pago",usd:Number(pago.ExtraordinariaUSD)||0}])}
           {total("TOTAL ASIGNACIONES NO SALARIALES", c.totalC * tasa)}
 
           {deducciones.map((d) => (

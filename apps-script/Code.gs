@@ -235,6 +235,8 @@ function doPost(e) {
     if (b.action === 'tasa_list') return ok(tasasList());
     if (b.action === 'tasa_put') return ok(tasasPut(b));
     finSesion(b.token);
+    if (b.action === 'nomina_limites_get') return ok({ok:true,limites:nominaLimites()});
+    if (b.action === 'nomina_limites_save') return ok(nominaLimitesSave(b.limites));
     if (b.action === 'ping') return ok(info());
     if (b.action === 'list') return ok(listar(b.hoja));
     if (b.action === 'pagos_list') return ok(pagosList(b.periodo));
@@ -393,7 +395,7 @@ function listar(hoja) {
   const seen={};rows=rows.filter(function(r){const estado=normTxt(r.estado||'ACTIVO');r.estado=estado;const selected=hoja==='inactivos'?'INACTIVO':'ACTIVO';if(estado!==selected)return false;const id=String(r.cedula);if(seen[id])throw new Error('Cédula duplicada entre bases de personal: '+id);seen[id]=true;return true;});
   const perfiles=nominaPerfilMap();
   rows.forEach(function(r){
-    const perfil=perfiles[cedulaCanon(r.cedula)] || NOMINA_PROFILE_DEFAULTS;
+    const perfil=perfiles[cedulaCanon(r.cedula)] || nominaPlantilla();
     NOMINA_PROFILE_KEYS.forEach(function(k){r[k]=Number(perfil[k] === undefined ? NOMINA_PROFILE_DEFAULTS[k] : perfil[k]);});
   });
   return {ok:true,data:rows};
@@ -523,25 +525,39 @@ function buscarFilaPorCedula(h, est, cedula) {
 // La ficha sigue siendo la fuente maestra. La distribución se guarda en una pestaña
 // auxiliar para no alterar el diseño actual de BD PERSONAL ACTIVO.
 const HOJA_NOMINA_PERFILES = 'NOMINA_PERFILES';
-const NOMINA_PROFILE_KEYS = [
-  'PctSueldo','PctDisp','PctResp','PctRepr','PctAntig','PctCestaticket',
-  'PctLimpieza','PctPuntual','PctMovilidad','PctCoordin'
-];
-const NOMINA_PROFILE_HEADERS = ['Cedula'].concat(NOMINA_PROFILE_KEYS).concat(['Actualizado']);
-const NOMINA_PROFILE_DEFAULTS = {
-  PctSueldo:0.20,PctDisp:0.10,PctResp:0.15,PctRepr:0,PctAntig:0.08,
-  PctCestaticket:0.20,PctLimpieza:0.05,PctPuntual:0.02,PctMovilidad:0.05,PctCoordin:0.15
-};
-// Topes máximos por concepto de nómina según la tabla de administración
-// (imagen 1, columna PESO). Deben coincidir con DISTRIBUCION_NOMINA en src/lib/nomina.ts.
-const NOMINA_PROFILE_MAX = {
-  PctSueldo:0.30,PctDisp:0.10,PctResp:0.15,PctRepr:0.15,PctAntig:0.10,
-  PctCestaticket:0.20,PctLimpieza:0.15,PctPuntual:0.15,PctMovilidad:0.15,PctCoordin:0.15
-};
+const NOMINA_PROFILE_KEYS = ['PctSueldo','PctDisp','PctResp','PctRepr','PctAntig','PctLimpieza','PctPuntual','PctMovilidad','PctCoordin','PctProductiv'];
+// Mantener las posiciones históricas; las nuevas columnas se agregan al final.
+const NOMINA_PROFILE_HEADERS = ['Cedula','PctSueldo','PctDisp','PctResp','PctRepr','PctAntig','PctCestaticket','PctLimpieza','PctPuntual','PctMovilidad','PctCoordin','Actualizado','PctProductiv'];
+const NOMINA_PROFILE_DEFAULTS = {PctSueldo:0.20,PctDisp:0.10,PctResp:0.15,PctRepr:0,PctAntig:0.08,PctLimpieza:0.05,PctPuntual:0.02,PctMovilidad:0.05,PctCoordin:0.15,PctProductiv:0.20};
+const NOMINA_PROFILE_MAX = {PctSueldo:0.30,PctDisp:0.10,PctResp:0.15,PctRepr:0.15,PctAntig:0.10,PctLimpieza:0.15,PctPuntual:0.15,PctMovilidad:0.15,PctCoordin:0.15,PctProductiv:0.25};
+function nominaLimites(){
+  const raw=PropertiesService.getScriptProperties().getProperty('NOMINA_LIMITES');
+  return raw ? JSON.parse(raw) : NOMINA_PROFILE_MAX;
+}
+function nominaLimitesSave(limites){
+  const lock=LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    let total=0; const clean={};
+    NOMINA_PROFILE_KEYS.forEach(function(k){const v=Number(limites && limites[k]);if(!Number.isFinite(v)||v<0||v>1)throw new Error('Tope inválido: '+k);clean[k]=v;total+=v;});
+    if(total<1-0.000001)throw new Error('Los topes deben permitir distribuir al menos 100 %.');
+    const perfiles=nominaPerfilMap();
+    Object.keys(perfiles).forEach(function(id){NOMINA_PROFILE_KEYS.forEach(function(k){if(Number(perfiles[id][k])>clean[k]+0.000001)throw new Error('Ajusta primero el trabajador '+id+': '+k+' supera el nuevo tope.');});});
+    // La plantilla se adapta a los topes nuevos; los perfiles guardados deben respetarlos.
+    PropertiesService.getScriptProperties().setProperty('NOMINA_LIMITES',JSON.stringify(clean));
+    return {ok:true,limites:clean};
+  } finally {lock.releaseLock();}
+}
+function nominaPlantilla(){
+  const caps=nominaLimites(), result={}, keys=NOMINA_PROFILE_KEYS;
+  keys.forEach(function(k){result[k]=Math.min(NOMINA_PROFILE_DEFAULTS[k],caps[k]);});
+  let faltante=1-keys.reduce(function(t,k){return t+result[k];},0);
+  keys.forEach(function(k){const add=Math.min(Math.max(0,faltante),caps[k]-result[k]);result[k]+=add;faltante-=add;});
+  return result;
+}
 
 function cedulaCanon(value) { return String(value == null ? '' : value).replace(/\D/g,''); }
 function calcularRemuneracion(datos) {
-  return r2(['sueldoMensual','bonoAlimentacion','ayudaUnica','comisiones','bonoVacacional','otros'].reduce(function(total,k){
+  return r2(['sueldoMensual'].reduce(function(total,k){
     const value=Number(datos && datos[k]); return total+(Number.isFinite(value)?value:0);
   },0));
 }
@@ -566,16 +582,20 @@ function nominaPerfilMap() {
   const h=nominaPerfilSh(),map={};
   if(h.getLastRow()<2)return map;
   h.getRange(2,1,h.getLastRow()-1,NOMINA_PROFILE_HEADERS.length).getValues().forEach(function(row){
-    const key=cedulaCanon(row[0]);if(!key)return;const item={};NOMINA_PROFILE_KEYS.forEach(function(k,i){item[k]=Number(row[i+1]);});map[key]=item;
+    const key=cedulaCanon(row[0]);if(!key)return;const item={};
+    NOMINA_PROFILE_KEYS.forEach(function(k){const index=NOMINA_PROFILE_HEADERS.indexOf(k);item[k]=Number(row[index]);});
+    // El cestaticket sale de la distribución fija. Su participación anterior pasa a productividad.
+    if(row[NOMINA_PROFILE_HEADERS.indexOf('PctProductiv')]==='' || row[NOMINA_PROFILE_HEADERS.indexOf('PctProductiv')]===undefined) item.PctProductiv=Number(row[NOMINA_PROFILE_HEADERS.indexOf('PctCestaticket')])||0;
+    map[key]=item;
   });
   return map;
 }
 function validarPerfilNomina(datos) {
-  let total=0;
+  let total=0; const limites=nominaLimites();
   NOMINA_PROFILE_KEYS.forEach(function(k){
     const value=Number(datos[k]);
-    if(!Number.isFinite(value)||value<0||value>NOMINA_PROFILE_MAX[k]+0.000001)throw new Error('Porcentaje de '+k+' fuera del máximo permitido');
-    if(Math.abs(value*200-Math.round(value*200))>0.000001)throw new Error('Los porcentajes deben seleccionarse en intervalos de 0,5 %');
+    if(!Number.isFinite(value)||value<0||value>limites[k]+0.000001)throw new Error('Porcentaje de '+k+' fuera del máximo permitido');
+
     total+=value;
   });
   if(Math.abs(total-1)>0.000001)throw new Error('La distribución de nómina debe sumar exactamente 100 %; actualmente suma '+r2(total*100)+' %');
@@ -595,7 +615,7 @@ function nominaPerfilSave(datos,cedula) {
   const key=cedulaCanon(cedula);if(!key)throw new Error('Falta la cédula para guardar la distribución de nómina');
   const h=nominaPerfilSh();let row=0;
   if(h.getLastRow()>=2){const ids=h.getRange(2,1,h.getLastRow()-1,1).getValues();for(let i=0;i<ids.length;i++)if(cedulaCanon(ids[i][0])===key){row=i+2;break;}}
-  const values=[String(cedula)].concat(NOMINA_PROFILE_KEYS.map(function(k){return completo[k];})).concat([new Date()]);
+  const values=NOMINA_PROFILE_HEADERS.map(function(k){return k==='Cedula'?String(cedula):k==='Actualizado'?new Date():k==='PctCestaticket'?0:completo[k];});
   if(row)h.getRange(row,1,1,values.length).setValues([values]);else h.appendRow(values);
 }
 
@@ -968,16 +988,17 @@ const PAGOS_HEADERS = [
   'TotalDeduccBs', 'NetoBs', 'NetoUSD', 'Actualizado',
   'Origen', 'Fuente', 'CalculoHistorico', 'Observaciones', 'InicioPeriodo', 'FinPeriodo',
   'DistribucionVersion', 'PctLimpieza', 'PctPuntual', 'PctMovilidad', 'PctCoordin',
-  'AnticipoS1', 'AnticipoS2', 'AnticipoS3', 'AnticipoS4'
+  'AnticipoS1', 'AnticipoS2', 'AnticipoS3', 'AnticipoS4',
+  'PctProductiv','PctAsistencial','ComisionesUSD','BonoVacacionalUSD','ExtraordinariaUSD'
 ];
 
 // Valores por defecto según la plantilla (primas como % del salario integral)
 const PAGOS_DEFAULTS = {
   PctSueldo: 0.2, PctDisp: 0.1, PctResp: 0.15, PctRepr: 0, PctAntig: 0.08,
-  DistribucionVersion: 2,
+  DistribucionVersion: 3, PctProductiv: 0.20,
   PctLimpieza: 0.05, PctPuntual: 0.02, PctMovilidad: 0.05, PctCoordin: 0.15,
   BonoLimpieza: 0, BonoPuntual: 0, BonoMovilidad: 0, BonoCoordin: 0, BonoProductiv: 0,
-  PctCestaticket: 0.2, AsistencialUSD: 0,
+  PctCestaticket: 0, PctAsistencial:0, AsistencialUSD: 0, ComisionesUSD:0, BonoVacacionalUSD:0, ExtraordinariaUSD:0,
   PctIVSS: 0.04, PctParo: 0.005, PctFAOV: 0.01, PctISLR: 0.1232, AnticiposBs: 0
 };
 
@@ -1031,11 +1052,11 @@ function calcNomina(p) {
 
   const distribucionV2 = g('DistribucionVersion') >= 2;
   const totalB = distribucionV2
-    ? si * (g('PctLimpieza') + g('PctPuntual') + g('PctMovilidad') + g('PctCoordin'))
+    ? si * (g('PctLimpieza') + g('PctPuntual') + g('PctMovilidad') + g('PctCoordin') + (g('DistribucionVersion')>=3?g('PctProductiv'):0))
     : g('BonoLimpieza') + g('BonoPuntual') + g('BonoMovilidad') + g('BonoCoordin') + g('BonoProductiv');
 
   const cesta = si * g('PctCestaticket');
-  const totalC = cesta + g('AsistencialUSD');
+  const totalC = cesta + (g('DistribucionVersion')>=3 ? si*g('PctAsistencial')+g('ComisionesUSD')+g('BonoVacacionalUSD')+g('ExtraordinariaUSD') : g('AsistencialUSD'));
 
   const sueldoBs = sueldo * tasa;
   const ivssBs = (sueldoBs * 12 / 52) * g('PctIVSS') * dl.lunes;
@@ -1324,16 +1345,14 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
       // Fecha de ingreso del recibo: fecha IVSS de Talento Humano, con respaldo en la fecha real.
       datos.FechaIngreso=persona.ingresoIVSS||persona.ingresoReal||'';datos.Banco=persona.banco||'';datos.Cuenta=persona.nCuenta||'';
       datos.SalarioIntegralUSD=remuneracionRegistrada(persona);
-      NOMINA_PROFILE_KEYS.forEach(function(k){if(datos[k]===undefined)datos[k]=Number(persona[k]);});
-      datos.DistribucionVersion=2;
+      NOMINA_PROFILE_KEYS.forEach(function(k){datos[k]=Number(persona[k]);});
+      datos.DistribucionVersion=3;
       if (!(Number(datos.SalarioIntegralUSD)>0)) return { ok:false,msg:'Completa «Total remuneración» del trabajador en Talento Humano antes de registrar el pago' };
     }
-    if (Number(datos.DistribucionVersion)>=2) {
-      validarPerfilNomina(datos);
-    }
+
 
     const idBase = 'PG-' + String(datos.Periodo).replace(/\D/g, '') + '-' + cedulaCanon(datos.Cedula);
-    const calc = calcNomina(datos);
+
 
     // La unicidad se decide por período+cédula normalizados. El ID solo localiza una edición;
     // así una fila antigua con ID incorrecto no produce un falso duplicado en otro período.
@@ -1361,6 +1380,22 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
       }
     }
     if (!Number.isFinite(Number(datos.SalarioIntegralUSD)) || Number(datos.SalarioIntegralUSD) <= 0) return { ok: false, msg: 'La remuneración de Talento Humano debe ser mayor que cero' };
+    if(filaReal){
+      const original=h.getRange(filaReal,1,1,PAGOS_HEADERS.length).getValues()[0];
+      NOMINA_PROFILE_KEYS.concat(['DistribucionVersion','SalarioIntegralUSD']).forEach(function(k){datos[k]=original[PAGOS_HEADERS.indexOf(k)];});
+      if(Number(datos.DistribucionVersion)<3) ['PctCestaticket','AsistencialUSD','BonoLimpieza','BonoPuntual','BonoMovilidad','BonoCoordin','BonoProductiv'].forEach(function(k){datos[k]=original[PAGOS_HEADERS.indexOf(k)];});
+    } else if(!crearSolo){
+      const persona=listar('activos').data.concat(listar('inactivos').data).find(function(p){return cedulaCanon(p.cedula)===cedulaCanon(datos.Cedula);});
+      if(!persona)throw new Error('Trabajador sin expediente en Talento Humano');
+      NOMINA_PROFILE_KEYS.forEach(function(k){datos[k]=Number(persona[k]);});
+      datos.DistribucionVersion=3;datos.SalarioIntegralUSD=remuneracionRegistrada(persona);
+    }
+    if(!filaReal)validarPerfilNomina(datos);
+    if(Number(datos.DistribucionVersion)>=3){
+      ['PctCestaticket','PctAsistencial'].forEach(function(k){const v=Number(datos[k]||0);if(!Number.isFinite(v)||v<0||v>1)throw new Error('Porcentaje adicional inválido: '+k);datos[k]=v;});
+      ['ComisionesUSD','BonoVacacionalUSD','ExtraordinariaUSD'].forEach(function(k){const v=Number(datos[k]||0);if(!Number.isFinite(v)||v<0)throw new Error('Monto adicional inválido: '+k);datos[k]=v;});
+    }
+    const calc=calcNomina(datos);
     let id=filaReal ? String(h.getRange(filaReal,1).getValue()||idBase) : idBase;
     if(!filaReal && idsUsados[id]){let suffix=2;while(idsUsados[idBase+'-'+suffix])suffix++;id=idBase+'-'+suffix;}
     const fila = PAGOS_HEADERS.map(function (k) {
@@ -1403,7 +1438,7 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
     } else {
       h.appendRow(fila);
     }
-    if (Number(datos.DistribucionVersion)>=2) nominaPerfilSave(datos,datos.Cedula);
+
     h.getRange(destino, PAGOS_HEADERS.indexOf('FechaIngreso') + 1).setNumberFormat('yyyy-mm-dd');
     return { ok: true, msg: 'Pago guardado', id: id, calc: calc };
   } finally {
@@ -1469,7 +1504,7 @@ function cerrarMes(periodo, tasa) {
         Estado: 'Calculado',
         TasaBCV: Number(tasa),
         SalarioIntegralUSD: integral,
-        DistribucionVersion: 2
+        DistribucionVersion: 3
       };
       NOMINA_PROFILE_KEYS.forEach(function(k){datos[k]=Number(a[k]);});
       Object.keys(PAGOS_DEFAULTS).forEach(function (k) {

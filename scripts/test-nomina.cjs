@@ -22,8 +22,8 @@ const pago = {
   PctIVSS: 0, PctParo: 0, PctFAOV: 0, PctISLR: 0,
 };
 const calc = n.calcNomina(pago);
-assert.equal(calc.totalA + calc.totalB + calc.totalC, 690);
-assert.equal(calc.netoUsd, 690);
+assert(Math.abs(calc.totalA + calc.totalB + calc.totalC - 690)<0.000001);
+assert(Math.abs(calc.netoUsd-690)<0.000001);
 
 const legacy = n.calcNomina({
   Periodo: "2026-09", Cedula: "123", TasaBCV: 1, SalarioIntegralUSD: 100,
@@ -46,3 +46,58 @@ const semanalVacio = n.calcNomina({ ...pago, AnticipoS1: 0, AnticipoS2: 0, Antic
 assert.equal(semanalVacio.anticiposBs, 0, "semanas en cero equivalen a sin anticipos");
 
 console.log("NÓMINA PASS: topes, suma 100 %, cálculo sobre Talento Humano, anticipos semanales y compatibilidad histórica.");
+
+// Barras: cada movimiento mantiene la suma exacta y todos los topes.
+let distribution=n.distribucionDesde(n.PAGOS_DEFAULTS);
+for(let i=0;i<500;i++) {
+ const field=n.DISTRIBUCION_NOMINA[i%n.DISTRIBUCION_NOMINA.length];
+ distribution=n.equilibrarDistribucion(distribution,n.LIMITES_NOMINA,{key:field.key,valor:(i*17%101)/100});
+ assert.equal(n.validarDistribucion(distribution),'');
+ assert.equal(n.totalDistribucion(distribution),1);
+}
+assert.throws(()=>n.equilibrarDistribucion({},Object.fromEntries(n.DISTRIBUCION_NOMINA.map(f=>[f.key,0.01]))),/100/);
+const more={...pago,PctCestaticket:0.2,PctAsistencial:0.1,ComisionesUSD:50,BonoVacacionalUSD:25,ExtraordinariaUSD:10};
+assert(Math.abs(n.calcNomina(more).netoUsd-(690*1.3+85))<0.000001);
+const v2={...pago,DistribucionVersion:2,PctProductiv:undefined,PctCestaticket:0.2};
+assert(Math.abs(n.calcNomina(v2).netoUsd-690)<0.000001,'v2 conserva su esquema');
+console.log('BARRAS PASS: 500 movimientos, topes, 100 %, adicionales y compatibilidad V2.');
+
+// Backend en memoria: migración de columnas, topes compartidos y porcentajes protegidos.
+const props=new Map(), tables=new Map();
+function sheet(name){const rows=[];const h={rows,getName:()=>name,getLastRow:()=>rows.length,setFrozenRows(){},appendRow:r=>rows.push([...r]),getRange(row,col,height=1,width=1){const range={getValues:()=>Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>rows[row-1+i]?.[col-1+j]??'')),getValue:()=>rows[row-1]?.[col-1]??'',setValues:values=>{values.forEach((r,i)=>{rows[row-1+i]||=[];r.forEach((v,j)=>rows[row-1+i][col-1+j]=v);});return range;},setValue:v=>{rows[row-1]||=[];rows[row-1][col-1]=v;return range;},setNumberFormat:()=>range};return range;}};return h;}
+const book={getSheetByName:name=>tables.get(name),insertSheet:name=>{const h=sheet(name);tables.set(name,h);return h;}};
+const back={console,Date,Math,JSON,Number,Object,Array,Map,Set,SpreadsheetApp:{openById:()=>book},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,setProperty:(k,v)=>props.set(k,v)})},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}};
+vm.createContext(back);vm.runInContext(fs.readFileSync('apps-script/Code.gs','utf8'),back);
+back.ss=()=>book;
+const legacyProfiles=book.insertSheet('NOMINA_PERFILES');
+legacyProfiles.rows.push(['Cedula','PctSueldo','PctDisp','PctResp','PctRepr','PctAntig','PctCestaticket','PctLimpieza','PctPuntual','PctMovilidad','PctCoordin','Actualizado']);
+legacyProfiles.rows.push(['123',.2,.1,.15,0,.08,.2,.05,.02,.05,.15,'original-date']);
+assert.equal(back.nominaPerfilMap()['123'].PctProductiv,.2);
+assert.equal(legacyProfiles.rows[1][11],'original-date');
+assert.equal(n.validarDistribucion(back.nominaPerfilMap()['123']),'');
+assert.throws(()=>back.nominaLimitesSave({...n.LIMITES_NOMINA,PctSueldo:.1}),/123/);
+assert.throws(()=>back.nominaLimitesSave(Object.fromEntries(n.DISTRIBUCION_NOMINA.map(f=>[f.key,.01]))),/100/);
+back.nominaLimitesSave({...n.LIMITES_NOMINA,PctProductiv:.3});
+assert.equal(back.nominaLimites().PctProductiv,.3);
+back.nominaPerfilSave(n.distribucionDesde(pago),'123');
+assert.equal(legacyProfiles.rows[1][6],0,'cestaticket no es un concepto fijo');
+assert.equal(legacyProfiles.rows[1][12],.2);
+const headers=vm.runInContext('PAGOS_HEADERS',back);
+back.pagosSh=()=>{let h=tables.get('PAGOS');if(!h){h=book.insertSheet('PAGOS');h.rows.push([...headers]);}return h;};
+back.pagosList=()=>({ok:true,data:back.pagosSh().rows.slice(1).map(row=>Object.fromEntries(headers.map((k,i)=>[k,row[i]])))});
+const employee={cedula:'123',nombre:'Persona',totalRemuneracion:690,...n.distribucionDesde(pago)};
+back.listar=hoja=>({ok:true,data:hoja==='activos'?[employee]:[]});
+const th=sheet('BD PERSONAL ACTIVO');back.sh=()=>th;
+back.estructura=()=>({mapa:['cedula','nombre','cargo','ingresoReal','banco','nCuenta','ingresoIVSS'],idxCedula:0});
+const forged={...more,PctSueldo:.29,Nombre:'No autorizado'};
+assert(back.pagosSave(forged,false,true).ok);
+const saved=back.pagosList().data[0];
+assert.equal(saved.PctSueldo,.2,'el servidor toma la distribución de TH');
+assert.equal(saved.PctProductiv,.2);
+assert.equal(saved.NetoUSD,n.r2(n.calcNomina(more).netoUsd),'paridad de cálculo frontend/backend');
+const profileBefore=JSON.stringify(back.nominaPerfilMap());
+assert(back.pagosSave({...saved,PctSueldo:.3,PctProductiv:.1}).ok);
+const after=back.pagosList().data[0];
+assert.equal(after.PctSueldo,.2,'el pago conserva el snapshot de sus porcentajes');
+assert.equal(JSON.stringify(back.nominaPerfilMap()),profileBefore,'guardar un pago no modifica TH');
+console.log('BACKEND NÓMINA PASS: migración no destructiva, topes persistidos, bloqueo de perfiles desde pagos y paridad de importes.');

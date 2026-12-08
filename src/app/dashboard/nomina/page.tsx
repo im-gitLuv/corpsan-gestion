@@ -15,6 +15,7 @@ import { Ic, Icons } from "@/components/icons";
 import { useToast } from "@/components/Toaster";
 import { MonthPicker } from "@/components/MonthPicker";
 import NumberInput from "@/components/NumberInput";
+import PayrollDistribution, { PercentageBar, usePayrollLimits } from "@/components/PayrollDistribution";
 import NominaSkeleton from "@/components/NominaSkeleton";
 import SlideTabs from "@/components/SlideTabs";
 import Desplegable from "@/components/Desplegable";
@@ -25,7 +26,7 @@ import { useData } from "@/lib/store";
 import type { Empleado } from "@/lib/types";
 import {
   calcNomina, DISTRIBUCION_NOMINA, PAGOS_DEFAULTS, anticipoSemanas, distribucionDesde,
-  fmtBs, fmtPct, mesNombre, opcionesPorcentaje, r2, totalAnticipos, totalDistribucion,
+  fmtBs, fmtPct, mesNombre, r2, totalAnticipos,
   validarDistribucion, type Pago,
 } from "@/lib/nomina";
 
@@ -128,7 +129,7 @@ export default function Nomina() {
             ID: id, Periodo: periodo, Cedula: String(a.cedula), Nombre: a.nombre,
             Cargo: a.cargo || "", FechaIngreso: a.ingresoIVSS || a.ingresoReal || "", Banco: a.banco || "",
             Cuenta: a.nCuenta || "", Estado: "Calculado", TasaBCV: Number(tasa),
-            ...distribucionDesde(a), DistribucionVersion: 2,
+            ...distribucionDesde(a), DistribucionVersion: 3,
             SalarioIntegralUSD: remuneracionRegistrada(a),
           } as Pago;
           return calcularDemo(base);
@@ -601,7 +602,8 @@ function conceptosDePago(p: Pago): { concepto: string; monto: number }[] {
     { concepto: "Bono por puntualidad", monto: bs(v2 ? si * (Number(p.PctPuntual) || 0) : Number(p.BonoPuntual) || 0) },
     { concepto: "Bono por movilidad (transporte)", monto: bs(v2 ? si * (Number(p.PctMovilidad) || 0) : Number(p.BonoMovilidad) || 0) },
     { concepto: "Bono por coordinación", monto: bs(v2 ? si * (Number(p.PctCoordin) || 0) : Number(p.BonoCoordin) || 0) },
-    ...(v2 ? [] : [{ concepto: "Bono por productividad", monto: bs(Number(p.BonoProductiv) || 0) }]),
+    { concepto: "Bono por productividad", monto: bs(Number(p.DistribucionVersion)>=3 ? si*(Number(p.PctProductiv)||0) : v2 ? 0 : Number(p.BonoProductiv)||0) },
+    ...([ ["Comisiones", "ComisionesUSD"], ["Bono vacacional", "BonoVacacionalUSD"], ["Bonificación especial extraordinaria", "ExtraordinariaUSD"] ].map(([concepto,key])=>({concepto,monto:Number(p.DistribucionVersion)>=3?bs(Number(p[key])||0):0}))),
     { concepto: "Cestaticket socialista", monto: bs(c.cesta) },
     { concepto: "Bonificación especial asistencial", monto: bs(c.asistencial) },
     { concepto: "Deducción: IVSS", monto: c.ivssBs },
@@ -619,6 +621,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
   onGuardar: (p: Pago) => Promise<void>;
   onCerrar: () => void;
 }) {
+  const { limits, ready, error: limitsError } = usePayrollLimits();
   const [form, setForm] = useState<Pago>({ ...pago });
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -631,6 +634,10 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
   const nuevo = !pago.ID;
   const distribucionV2 = Number(form.DistribucionVersion) >= 2;
   const trabajador = trabajadores.find((p) => cedulaKey(p.cedula) === cedulaKey(form.Cedula));
+  useEffect(() => {
+    if (!trabajador || !nuevo) return;
+    setForm(f=>({...f, ...distribucionDesde(trabajador), DistribucionVersion:3, SalarioIntegralUSD:remuneracionRegistrada(trabajador)}));
+  }, [trabajador, nuevo]);
   const calc = useMemo(() => calcNomina(form), [form]);
   const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -639,7 +646,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
     setForm((f) => ({ ...f, Cedula: cedula, Nombre: a?.nombre || "", Cargo: a?.cargo || "",
       // Fecha de ingreso del recibo: fecha IVSS del expediente, con respaldo en la fecha real.
       FechaIngreso: a?.ingresoIVSS || a?.ingresoReal || "", Banco: a?.banco || "", Cuenta: a?.nCuenta || "",
-      ...distribucionDesde(a || {}), DistribucionVersion: 2,
+      ...distribucionDesde(a || {}), DistribucionVersion: 3,
       SalarioIntegralUSD: remuneracionRegistrada(a) }));
   }
 
@@ -650,10 +657,12 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(form.Periodo)) return setError("Selecciona un período válido");
     if (!Number.isFinite(Number(form.TasaBCV)) || Number(form.TasaBCV) <= 0) return setError("Indica una tasa BCV mayor que cero");
     if (!Number.isFinite(Number(form.SalarioIntegralUSD)) || Number(form.SalarioIntegralUSD) <= 0) return setError("Completa «Total remuneración» del trabajador en Talento Humano antes de registrar el pago");
-    if (distribucionV2) {
-      const distribucionError = validarDistribucion(form);
+    if (nuevo && !ready) return setError(limitsError || "Cargando topes globales…");
+    if (nuevo && Number(form.DistribucionVersion) >= 3) {
+      const distribucionError = validarDistribucion(form, limits);
       if (distribucionError) return setError(distribucionError);
     }
+    if (Number(form.DistribucionVersion)>=3 && ["ComisionesUSD","BonoVacacionalUSD","ExtraordinariaUSD"].some(k=>!Number.isFinite(Number(form[k]||0))||Number(form[k]||0)<0)) return setError("Los montos adicionales deben ser números positivos o cero.");
     // Anticipos por semana: al informar cualquier semana, el total es la suma de las cuatro.
     const semanas = anticipoSemanas(form);
     const datos = semanas ? { ...form, AnticiposBs: r2(semanas.reduce((s, v) => s + v, 0)) } : form;
@@ -671,17 +680,6 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
       />
     </label>
   );
-  const Dist = (key: typeof DISTRIBUCION_NOMINA[number]["key"]) => {
-    const config = DISTRIBUCION_NOMINA.find((field) => field.key === key)!;
-    return <label key={key}>{config.label} · máximo {fmtPct(config.max)}
-      <select value={String(form[key] ?? 0)} onChange={(e) => set(key, Number(e.target.value))}>
-        {opcionesPorcentaje(config.max).map((option) => <option key={option} value={option}>
-          {fmtPct(option)}{config.referencias.includes(option as never) ? " · tabla" : ""}
-        </option>)}
-      </select>
-    </label>;
-  };
-
   const faltantes = form.Cedula ? [
     !form.Banco && "banco", !form.Cuenta && "número de cuenta",
     !remuneracionRegistrada(trabajador) && "Total remuneración",
@@ -712,7 +710,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
           </div>
           {form.Cedula && <p className="tiny">{form.Cargo || "Sin cargo registrado"} · Banco: {form.Banco || "Sin registrar"} · Cuenta: {form.Cuenta || "Sin registrar"}</p>}
           {faltantes.length > 0 && <p role="alert" style={{ color: "var(--danger)", fontWeight: 700 }}>Falta completar en Talento Humano: {faltantes.join(", ")}.</p>}
-          <p className="tiny">La remuneración, los datos bancarios y la distribución se toman de Talento Humano. Si ajustas aquí la distribución, quedará como perfil del trabajador para los próximos pagos.</p>
+          <p className="tiny">La remuneración, los datos bancarios y la distribución se toman de Talento Humano. Los porcentajes fijos se editan exclusivamente en Talento Humano.</p>
         </div>}
 
         <div className="form-section">
@@ -730,27 +728,19 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
         </div>
 
         <div className="form-section">
-          <h4>Remuneración de Talento Humano y distribución</h4>
-          <div className="grid2">
-            <label>Remuneración total mensual (USD)<input disabled value={fmtBs(Number(form.SalarioIntegralUSD) || 0)} /></label>
-            {distribucionV2 ? ["PctSueldo", "PctDisp", "PctResp", "PctRepr", "PctAntig"].map((key) => Dist(key as typeof DISTRIBUCION_NOMINA[number]["key"])) : <>
-              {P("Sueldo básico %", "PctSueldo", true)}{P("Prima por Disponibilidad %", "PctDisp", true)}
-              {P("Prima por Responsabilidad %", "PctResp", true)}{P("Prima por Representación %", "PctRepr", true)}{P("Prima por Antigüedad %", "PctAntig", true)}
-            </>}
-          </div>
-          {trabajador && <p className="tiny">Base: sueldo mensual {<CurrencyValue amount={Number(trabajador.sueldoMensual) || 0} currency="USD">{fmtBs(Number(trabajador.sueldoMensual) || 0)}</CurrencyValue>} + alimentación {<CurrencyValue amount={Number(trabajador.bonoAlimentacion) || 0} currency="USD">{fmtBs(Number(trabajador.bonoAlimentacion) || 0)}</CurrencyValue>} + ayuda {<CurrencyValue amount={Number(trabajador.ayudaUnica) || 0} currency="USD">{fmtBs(Number(trabajador.ayudaUnica) || 0)}</CurrencyValue>} + comisiones, bono vacacional y otros.</p>}
+          <h4>Distribución fija de Talento Humano</h4>
+          <label>Remuneración base mensual (USD)<input disabled value={fmtBs(Number(form.SalarioIntegralUSD)||0)} /></label>
+          <p className="tiny">Porcentajes de solo lectura. Se modifican en el expediente de Talento Humano. Los pagos guardados conservan la distribución del momento del pago.</p>
+          {Number(form.DistribucionVersion)>=3 ? <PayrollDistribution value={form} limits={limits} amount={Number(form.SalarioIntegralUSD)||0} /> : <div className="grid2">{DISTRIBUCION_NOMINA.filter(f=>f.key!=="PctProductiv").map(f=><label key={f.key}>{f.label}<input disabled value={fmtPct(form[f.key])} /></label>)}</div>}
         </div>
-
         <div className="form-section">
-          <h4>{distribucionV2 ? "Bonificaciones (% de la remuneración total)" : "Bonificaciones heredadas (USD)"}</h4>
-          <div className="grid2">
-            {distribucionV2 ? ["PctLimpieza", "PctPuntual", "PctMovilidad", "PctCoordin", "PctCestaticket"].map((key) => Dist(key as typeof DISTRIBUCION_NOMINA[number]["key"])) : <>
-              {P("Orden y Limpieza", "BonoLimpieza")}{P("Puntualidad", "BonoPuntual")}
-              {P("Movilidad (Transporte)", "BonoMovilidad")}{P("Coordinación", "BonoCoordin")}
-              {P("Productividad", "BonoProductiv")}{P("Cestaticket %", "PctCestaticket", true)}{P("Bonif. Especial Asistencial (USD)", "AsistencialUSD")}
-            </>}
-          </div>
-          {distribucionV2 && <p className="tiny">Total distribuido: <b>{fmtPct(totalDistribucion(form))}</b> · debe ser exactamente 100 %.</p>}
+          <h4>Remuneraciones adicionales del pago</h4>
+          <p className="tiny">Porcentajes sobre la remuneración base, adicionales a la distribución fija de 100 %.</p>
+          {Number(form.DistribucionVersion)>=3 ? <>
+            <PercentageBar label="Cestaticket (bono de alimentación)" value={Number(form.PctCestaticket)||0} amount={(Number(form.SalarioIntegralUSD)||0)*(Number(form.PctCestaticket)||0)} onChange={v=>set("PctCestaticket",v)} />
+            <PercentageBar label="Bonificación especial asistencial" value={Number(form.PctAsistencial)||0} amount={calc.asistencial} onChange={v=>set("PctAsistencial",v)} />
+            <div className="grid2">{P("Comisiones (USD)","ComisionesUSD")}{P("Bono vacacional (USD)","BonoVacacionalUSD")}{P("Bonificación especial extraordinaria (USD)","ExtraordinariaUSD")}</div>
+          </> : <p className="tiny">Registro anterior: cestaticket {fmtPct(form.PctCestaticket)} · Asistencial {fmtBs(Number(form.AsistencialUSD)||0)} USD. Conserva su esquema original.</p>}
         </div>
 
         <div className="form-section">
