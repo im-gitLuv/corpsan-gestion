@@ -16,6 +16,7 @@ import AdmModule, { type AdmColumnaExtra } from "@/components/AdmModule";
 import { useAdm, useBancos, admCsv } from "@/lib/adm-store";
 import { admCalcularFila, admDinero, admEstadoDeclaracion, type AdmRow } from "@/lib/adm";
 import { Ic, Icons } from "@/components/icons";
+import { useToast } from "@/components/Toaster";
 import "../administracion.css";
 
 type Pestana = "compras" | "ventas" | "declaraciones";
@@ -25,6 +26,7 @@ const numero = (v: unknown) => Number(v ?? 0) || 0;
 
 export default function ComprasVentasPage() {
   const [pestana, setPestana] = useState<Pestana>("compras");
+  const [importar, setImportar] = useState(false);
   const reduceMotion = useReducedMotion();
   const api = useAdm(["COMPRAS", "FACTURAS", "DECLARACIONES"]);
   const { opciones: bancos } = useBancos();
@@ -83,23 +85,27 @@ export default function ComprasVentasPage() {
 
       <m.div key={pestana} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
         {pestana === "compras" && (
-          <AdmModule
-            api={api}
-            coleccion="COMPRAS"
-            titulo="Libro de compras"
-            descripcion="Compras y gastos con su retención de ISLR practicada. El total se calcula con base + IVA."
-            textoNuevo="+ Nueva compra"
-            busqueda="Buscar por proveedor, RIF, concepto…"
-            bancos={bancos}
-            panelSuperior={
-              <div className="cards">
-                <div className="card-kpi"><small>Base registrada</small><strong>{<CurrencyValue amount={kpiCompras.base} currency="VES">{admDinero(kpiCompras.base)}</CurrencyValue>}</strong></div>
-                <div className="card-kpi"><small>IVA</small><strong>{<CurrencyValue amount={kpiCompras.iva} currency="VES">{admDinero(kpiCompras.iva)}</CurrencyValue>}</strong></div>
-                <div className="card-kpi"><small>Retenciones ISLR</small><strong>{<CurrencyValue amount={kpiCompras.ret} currency="VES">{admDinero(kpiCompras.ret)}</CurrencyValue>}</strong></div>
-                <div className="card-kpi"><small>Total del libro</small><strong>{<CurrencyValue amount={kpiCompras.total} currency="VES">{admDinero(kpiCompras.total)}</CurrencyValue>}</strong></div>
-              </div>
-            }
-          />
+          <>
+            <AdmModule
+              api={api}
+              coleccion="COMPRAS"
+              titulo="Libro de compras"
+              descripcion="Compras y gastos con su retención de ISLR practicada. El total se calcula con base + IVA. Además de cargarlas una por una, importa en lote un CSV o pega columnas desde Excel."
+              textoNuevo="+ Nueva compra"
+              busqueda="Buscar por proveedor, RIF, concepto…"
+              bancos={bancos}
+              accionesEncabezado={<button className="btn sm ghost" onClick={() => setImportar(true)}><Ic d={Icons.download} /> Importar</button>}
+              panelSuperior={
+                <div className="cards">
+                  <div className="card-kpi"><small>Base registrada</small><strong>{<CurrencyValue amount={kpiCompras.base} currency="VES">{admDinero(kpiCompras.base)}</CurrencyValue>}</strong></div>
+                  <div className="card-kpi"><small>IVA</small><strong>{<CurrencyValue amount={kpiCompras.iva} currency="VES">{admDinero(kpiCompras.iva)}</CurrencyValue>}</strong></div>
+                  <div className="card-kpi"><small>Retenciones ISLR</small><strong>{<CurrencyValue amount={kpiCompras.ret} currency="VES">{admDinero(kpiCompras.ret)}</CurrencyValue>}</strong></div>
+                  <div className="card-kpi"><small>Total del libro</small><strong>{<CurrencyValue amount={kpiCompras.total} currency="VES">{admDinero(kpiCompras.total)}</CurrencyValue>}</strong></div>
+                </div>
+              }
+            />
+            {importar && <ImportarCompras api={api} onCerrar={() => setImportar(false)} />}
+          </>
         )}
 
         {pestana === "ventas" && (
@@ -177,7 +183,7 @@ export default function ComprasVentasPage() {
                 {proximas.length === 0 && <p className="empty" style={{ padding: "10px 0" }}>No hay declaraciones pendientes. Todo al día.</p>}
                 <div className="adm-alerta-lista">
                   {proximas.map(({ fila, situacion }) => (
-                    <div key={String(fila.ID)} className={"adm-alerta-fila " + (situacion.alerta === "vencida" ? "vencida" : situacion.alerta === "ok" ? "ok" : situacion.alerta === "cinco" ? "proxima" : "urgente")}>
+                    <div key={String(fila.ID)} className={"adm-alerta-fila " + (situacion.alerta === "vencida" ? "vencida" : situacion.alerta === "declarada" ? "ok" : situacion.alerta === "cinco" ? "proxima" : "urgente")}>
                       <span><b>{fila.Impuesto} · {fila.Periodo}</b><small>Fecha límite: {fila.FechaLimite}</small></span>
                       <span className={"pill " + (situacion.alerta === "vencida" ? "danger" : situacion.alerta === "declarada" ? "ok" : "wa")}>{situacion.estado}</span>
                       <small>{situacion.dias === null ? "" : situacion.dias < 0 ? `${Math.abs(situacion.dias)} día(s) de retraso` : `faltan ${situacion.dias} día(s)`}</small>
@@ -192,6 +198,160 @@ export default function ComprasVentasPage() {
       </m.div>
 
       <p className="tiny"><Ic d={Icons.doc} /> Los libros y el cronograma se guardan en las pestañas ADM_COMPRAS, ADM_FACTURAS y ADM_DECLARACIONES del mismo libro de Google Sheets.</p>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// Importación en lote del libro de compras:
+// CSV (, ; o tabulador) o columnas pegadas desde Excel.
+// ─────────────────────────────────────────────
+
+const MAPA_COMPRAS: Record<string, string> = {
+  fecha: "Fecha", proveedor: "Proveedor", rif: "RIF", tipo: "Tipo", documento: "Documento",
+  "n de control": "NControl", "n control": "NControl", "n° de control": "NControl", "n° control": "NControl",
+  "no de control": "NControl", "n control.": "NControl",
+  base: "Base", "base imponible": "Base", iva: "IVA", "iva %": "IVA",
+  total: "Total", "retencion islr": "RetencionISLR", retencion: "RetencionISLR",
+  "n comprobante": "NComprobante", "n° comprobante": "NComprobante",
+  "forma de pago": "FormaPago", "forma pago": "FormaPago", banco: "Banco", concepto: "Concepto",
+};
+
+/** Normaliza un número copiado de Excel: 1.234,56 → 1234.56 · 1,234.56 → 1234.56. */
+function numeroImportado(s: string): number {
+  let t = String(s ?? "").replace(/[^\d.,-]/g, "").trim();
+  if (!t) return 0;
+  const tieneComa = t.includes(","), tienePunto = t.includes(".");
+  if (tieneComa && tienePunto) {
+    if (t.lastIndexOf(",") > t.lastIndexOf(".")) t = t.replace(/\./g, "").replace(",", ".");
+    else t = t.replace(/,/g, "");
+  } else if (tieneComa) {
+    const partes = t.split(",");
+    if (partes.length === 2 && partes[1].length <= 2) t = t.replace(",", ".");
+    else t = t.replace(/,/g, "");
+  }
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+/** Normaliza una fecha: dd/mm/yyyy o dd-mm-yyyy → yyyy-mm-dd; yyyy-mm-dd queda igual. */
+function fechaImportada(s: string): string {
+  const t = String(s ?? "").trim();
+  let m = t.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = t.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  return t;
+}
+
+function partirLinea(linea: string, delimitador: string): string[] {
+  const celdas: string[] = [];
+  let actual = "", entreComillas = false;
+  for (let i = 0; i < linea.length; i++) {
+    const ch = linea[i];
+    if (ch === '"') { if (entreComillas && linea[i + 1] === '"') { actual += '"'; i++; } else entreComillas = !entreComillas; }
+    else if (ch === delimitador && !entreComillas) { celdas.push(actual); actual = ""; }
+    else actual += ch;
+  }
+  celdas.push(actual);
+  return celdas.map((c) => c.trim());
+}
+
+function parsearCompras(texto: string): { filas: AdmRow[]; error: string } {
+  const lineas = texto.replace(/\r/g, "").split("\n").filter((l) => l.trim());
+  if (!lineas.length) return { filas: [], error: "Pega los datos o carga un CSV antes de importar." };
+  const delimitador = lineas[0].includes("\t") ? "\t" : lineas[0].split(";").length > lineas[0].split(",").length ? ";" : ",";
+  const primera = partirLinea(lineas[0], delimitador).map((c) => c.toLowerCase().replace(/\s+/g, " "));
+  const esEncabezado = primera.some((c) => c === "fecha" || c.includes("proveedor"));
+  const claves: string[] = [];
+  let desde = 0;
+  if (esEncabezado) {
+    primera.forEach((c) => claves.push(MAPA_COMPRAS[c] || ""));
+    desde = 1;
+  } else {
+    // Sin encabezado: orden esperado del libro de compras.
+    claves.push("Fecha", "Proveedor", "RIF", "Tipo", "Documento", "NControl", "Base", "IVA", "RetencionISLR", "FormaPago", "Banco", "Concepto");
+  }
+  const filas: AdmRow[] = [];
+  const sinFecha: string[] = [];
+  for (let i = desde; i < lineas.length; i++) {
+    const celdas = partirLinea(lineas[i], delimitador);
+    const fila: AdmRow = { Tipo: "Compra", Documento: "Factura", FormaPago: "Transferencia" };
+    celdas.forEach((celda, j) => {
+      const k = claves[j];
+      if (!k) return;
+      if (k === "Fecha") fila.Fecha = fechaImportada(celda);
+      else if (["Base", "IVA", "RetencionISLR"].includes(k)) fila[k] = numeroImportado(celda);
+      else fila[k] = celda;
+    });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fila.Fecha ?? ""))) sinFecha.push(`línea ${i + 1}`);
+    if (String(fila.Proveedor ?? "").trim() || numeroImportado(String(fila.Base ?? ""))) filas.push(fila);
+  }
+  if (!filas.length) return { filas: [], error: "No se reconoció ninguna fila con proveedor o base imponible." };
+  return { filas, error: sinFecha.length ? `Filas con fecha ilegible (se revisarán al guardar): ${sinFecha.join(", ")}` : "" };
+}
+
+function ImportarCompras({ api, onCerrar }: { api: ReturnType<typeof useAdm>; onCerrar: () => void }) {
+  const { toast } = useToast();
+  const [texto, setTexto] = useState("");
+  const [importando, setImportando] = useState(false);
+  const [error, setError] = useState("");
+  const analisis = useMemo(() => parsearCompras(texto), [texto]);
+
+  async function importar() {
+    setError("");
+    setImportando(true);
+    let ok = 0, fallo = 0;
+    try {
+      for (const fila of analisis.filas) {
+        try {
+          await api.guardar("COMPRAS", fila);
+          ok++;
+        } catch {
+          fallo++;
+        }
+      }
+      toast(`Importación: ${ok} compra(s) guardada(s)${fallo ? ` · ${fallo} con error` : ""}`, fallo > 0);
+      if (ok) onCerrar();
+    } finally {
+      setImportando(false);
+    }
+  }
+
+  return (
+    <div className="overlay open" onMouseDown={(e) => { if (e.target === e.currentTarget && !importando) onCerrar(); }}>
+      <div className="modal wide">
+        <button type="button" className="modal-close" aria-label="Cerrar" onClick={onCerrar} disabled={importando}>×</button>
+        <h3>Importar libro de compras</h3>
+        <p className="tiny" style={{ color: "#6d6d72" }}>
+          Pega aquí las columnas copiadas de Excel (una compra por fila) o el contenido de un CSV.
+          Con encabezado se reconocen: Fecha, Proveedor, RIF, Tipo, Documento, N° de control, Base, IVA,
+          Retención ISLR, Forma de pago, Banco y Concepto. Sin encabezado se asume ese mismo orden.
+        </p>
+        <textarea
+          rows={10}
+          style={{ width: "100%", fontFamily: "monospace", fontSize: 12 }}
+          placeholder={"Fecha\tProveedor\tRIF\tBase\tIVA\tConcepto\n05/12/2026\tDistribuidora XYZ\tJ-00000000-0\t1.234,56\t221,22\tPapelería diciembre"}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          disabled={importando}
+        />
+        {analisis.error && <p className="adm-notice error" role="alert">{analisis.error}</p>}
+        <p className="tiny">
+          {analisis.filas.length
+            ? <>Se reconocieron <b>{analisis.filas.length}</b> fila(s). Cada una se guarda en ADM_COMPRAS con su N° consecutivo.</>
+            : "Esperando datos…"}
+        </p>
+        {error && <p className="adm-form-error" role="alert">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn sm ghost" onClick={onCerrar} disabled={importando}>Cancelar</button>
+          <button
+            type="button" className="btn sm"
+            disabled={importando || !analisis.filas.length}
+            onClick={() => void importar()}
+          >{importando ? "Importando…" : `Importar ${analisis.filas.length || ""}`}</button>
+        </div>
+      </div>
     </div>
   );
 }
