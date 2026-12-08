@@ -183,7 +183,7 @@ export default function ComprasVentasPage() {
                 {proximas.length === 0 && <p className="empty" style={{ padding: "10px 0" }}>No hay declaraciones pendientes. Todo al día.</p>}
                 <div className="adm-alerta-lista">
                   {proximas.map(({ fila, situacion }) => (
-                    <div key={String(fila.ID)} className={"adm-alerta-fila " + (situacion.alerta === "vencida" ? "vencida" : situacion.alerta === "declarada" ? "ok" : situacion.alerta === "cinco" ? "proxima" : "urgente")}>
+                    <div key={String(fila.ID)} className={"adm-alerta-fila " + (situacion.alerta === "vencida" ? "vencida" : situacion.alerta === "ok" ? "ok" : situacion.alerta === "cinco" ? "proxima" : "urgente")}>
                       <span><b>{fila.Impuesto} · {fila.Periodo}</b><small>Fecha límite: {fila.FechaLimite}</small></span>
                       <span className={"pill " + (situacion.alerta === "vencida" ? "danger" : situacion.alerta === "declarada" ? "ok" : "wa")}>{situacion.estado}</span>
                       <small>{situacion.dias === null ? "" : situacion.dias < 0 ? `${Math.abs(situacion.dias)} día(s) de retraso` : `faltan ${situacion.dias} día(s)`}</small>
@@ -202,10 +202,10 @@ export default function ComprasVentasPage() {
   );
 }
 
-// ─────────────────────────────────────────────
+// ─────────────────────────────────────────
 // Importación en lote del libro de compras:
 // CSV (, ; o tabulador) o columnas pegadas desde Excel.
-// ─────────────────────────────────────────────
+// ─────────────────────────────────────────
 
 const MAPA_COMPRAS: Record<string, string> = {
   fecha: "Fecha", proveedor: "Proveedor", rif: "RIF", tipo: "Tipo", documento: "Documento",
