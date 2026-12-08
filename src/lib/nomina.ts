@@ -236,17 +236,18 @@ export function fmtCedula(v: any): string {
   return "V- " + s.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
-/** Reparte en centésimas de punto porcentual; mantiene el 100 % con participaciones entre 0 y 100 %. */
-export function equilibrarDistribucion(source: Record<string, any>, cambio?: { key: string; valor: number }): Record<string, number> {
+/** Redistribuye en centésimas o puntos enteros y mantiene un total exacto de 100 %. */
+export function equilibrarDistribucion(source: Record<string, any>, cambio?: { key: string; valor: number }, altaPrecision = true): Record<string, number> {
   const keys = DISTRIBUCION_NOMINA.map(f => f.key);
-  const caps = keys.map(() => 10000);
-  const values = keys.map((k,i) => Math.max(0, Math.min(caps[i], Math.round((Number(source[k]) || 0)*10000))));
+  const unidades = altaPrecision ? 10000 : 100;
+  const caps = keys.map(() => unidades);
+  const values = keys.map((k,i) => Math.max(0, Math.min(caps[i], Math.round((Number(source[k]) || 0)*unidades))));
   const selected = cambio ? keys.indexOf(cambio.key as DistribucionKey) : -1;
   if (selected >= 0 && cambio) {
-    const min = Math.max(0, 10000 - caps.reduce((sum,c,i)=>sum+(i===selected?0:c),0));
-    values[selected] = Math.max(min, Math.min(caps[selected], Math.round(cambio.valor * 10000)));
+    const min = Math.max(0, unidades - caps.reduce((sum,c,i)=>sum+(i===selected?0:c),0));
+    values[selected] = Math.max(min, Math.min(caps[selected], Math.round(cambio.valor * unidades)));
   }
-  let delta = 10000 - values.reduce((a,b)=>a+b,0);
+  let delta = unidades - values.reduce((a,b)=>a+b,0);
   while (delta) {
     const eligible = keys.map((_,i)=>i).filter(i=>i!==selected && (delta>0 ? values[i]<caps[i] : values[i]>0));
     if (!eligible.length) throw new Error("No hay capacidad para completar el 100 %.");
@@ -257,5 +258,15 @@ export function equilibrarDistribucion(source: Record<string, any>, cambio?: { k
       if (!delta) break;
     }
   }
-  return Object.fromEntries(keys.map((k,i)=>[k,values[i]/10000]));
+  return Object.fromEntries(keys.map((k,i)=>[k,values[i]/unidades]));
+}
+
+/** Admite coma o punto decimal y convierte un porcentaje visible a su fracción. */
+export function porcentajeDesdeTexto(texto: string, altaPrecision = true): number | null {
+  const textoLimpio = texto.trim().replace(',', '.');
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(textoLimpio)) return null;
+  const numero = Number(textoLimpio);
+  if (!Number.isFinite(numero)) return null;
+  const escala = altaPrecision ? 100 : 1;
+  return Math.round(Math.max(0, Math.min(100, numero)) * escala) / escala / 100;
 }

@@ -120,7 +120,9 @@ const cards=renderToStaticMarkup(React.createElement(ui.exports.PayrollDistribut
 assert(cards.includes('20%'));
 assert(!cards.includes('<input'));
 let changed;
-const bar=ui.exports.PercentageBar({label:'Sueldo',value:.2,onChange:v=>changed=v});
+const direct = { exports: {}, require: name => name === '@/lib/nomina' ? n : name.endsWith('.css') ? {} : name === 'react' ? {useState:v=>[typeof v==='function'?v():v,()=>{}],useRef:v=>({current:v}),useEffect:()=>{}} : require(name) };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/PayrollDistribution.tsx','utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText,direct);
+const bar=direct.exports.PercentageBar({label:'Sueldo',value:.2,onChange:v=>changed=v});
 bar.props.children[1].props.children.props.onChange({target:{value:'85'}});
 assert.equal(changed,.85);
 const bars=renderToStaticMarkup(React.createElement(ui.exports.default,{value:n.PAGOS_DEFAULTS,onChange:()=>{}}));
@@ -140,3 +142,37 @@ assert(back.actualizar('activos',2,'345',{cargoLaboral:'ACTUALIZADO',cargo:'IGNO
 assert.equal(staff.rows[1][2],'ACTUALIZADO');
 assert.equal(staff.rows[1][1],'ACTUALIZADO','la columna anterior es solo un espejo');
 console.log('UI Y CARGO PASS: tarjetas sin selectores, estado vacío opaco, barras habilitadas y cargo laboral único.');
+
+// Modo entero: tanto la barra seleccionada como todas las redistribuidas quedan enteras.
+let integerDistribution=n.equilibrarDistribucion(distribution,undefined,false);
+for(let i=0;i<500;i++) {
+ const field=n.DISTRIBUCION_NOMINA[i%n.DISTRIBUCION_NOMINA.length];
+ integerDistribution=n.equilibrarDistribucion(integerDistribution,{key:field.key,valor:(i*31%10001)/10000},false);
+ assert.equal(n.validarDistribucion(integerDistribution),'');
+ assert.equal(n.totalDistribucion(integerDistribution),1);
+ for(const v of Object.values(integerDistribution)) assert(Math.abs(v*100-Math.round(v*100))<1e-8);
+}
+assert.equal(n.equilibrarDistribucion(n.PAGOS_DEFAULTS,{key:'PctSueldo',valor:.2378},true).PctSueldo,.2378);
+assert.equal(n.equilibrarDistribucion(n.PAGOS_DEFAULTS,{key:'PctSueldo',valor:.2378},false).PctSueldo,.24);
+assert.equal(n.porcentajeDesdeTexto('23,78',true),.2378);
+assert.equal(n.porcentajeDesdeTexto('23.78',false),.24);
+assert.equal(n.porcentajeDesdeTexto('200',true),1);
+assert.equal(n.porcentajeDesdeTexto('-2',true),0);
+assert.equal(n.porcentajeDesdeTexto('',true),null);
+assert.equal(n.porcentajeDesdeTexto('abc',true),null);
+const manual=bar.props.children[0].props.children[1].props.children[0].props.children[0];
+manual.props.onChange({target:{value:'37,25'}});
+assert.equal(changed,.3725);
+const wholeBar=direct.exports.PercentageBar({label:'Sueldo',value:.2,highPrecision:false,onChange:v=>changed=v});
+assert.equal(wholeBar.props.children[1].props.children.props.step,'1');
+wholeBar.props.children[0].props.children[1].props.children[0].props.children[0].props.onChange({target:{value:'37,25'}});
+assert.equal(changed,.37);
+let rounded;
+const editor=direct.exports.default({value:distribution,onChange:v=>rounded=v});
+editor.props.children[0].props.children[1].props.onClick();
+assert.equal(n.totalDistribucion(rounded),1);
+Object.values(rounded).forEach(v=>assert(Math.abs(v*100-Math.round(v*100))<1e-8));
+assert(bars.includes('role="switch"'));
+assert(bars.includes('aria-checked="true"'));
+assert.equal((bars.match(/inputMode="decimal"/g)||[]).length,10);
+console.log('PRECISIÓN PASS: 500 movimientos enteros, decimales, interruptor, escritura directa y total 100 %.');

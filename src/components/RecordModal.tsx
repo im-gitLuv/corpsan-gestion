@@ -103,7 +103,7 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
 
         {grupos.map((g) => (
           <div className="form-section" key={g.key}>
-            <h4>{g.label}</h4>
+            {g.key !== "distribucionNomina" && <h4>{g.label}</h4>}
             {g.key === "datos" && (
               <div className="grid2">
                 <label>N° (automático)
