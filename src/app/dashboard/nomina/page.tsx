@@ -126,7 +126,7 @@ export default function Nomina() {
           const base = {
             ...PAGOS_DEFAULTS,
             ID: id, Periodo: periodo, Cedula: String(a.cedula), Nombre: a.nombre,
-            Cargo: a.cargo || "", FechaIngreso: a.ingresoReal || "", Banco: a.banco || "",
+            Cargo: a.cargo || "", FechaIngreso: a.ingresoIVSS || a.ingresoReal || "", Banco: a.banco || "",
             Cuenta: a.nCuenta || "", Estado: "Calculado", TasaBCV: Number(tasa),
             ...distribucionDesde(a), DistribucionVersion: 2,
             SalarioIntegralUSD: remuneracionRegistrada(a),
@@ -637,7 +637,8 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
   function elegirTrabajador(cedula: string) {
     const a = trabajadores.find((p) => cedulaKey(p.cedula) === cedulaKey(cedula));
     setForm((f) => ({ ...f, Cedula: cedula, Nombre: a?.nombre || "", Cargo: a?.cargo || "",
-      FechaIngreso: a?.ingresoReal || "", Banco: a?.banco || "", Cuenta: a?.nCuenta || "",
+      // Fecha de ingreso del recibo: fecha IVSS del expediente, con respaldo en la fecha real.
+      FechaIngreso: a?.ingresoIVSS || a?.ingresoReal || "", Banco: a?.banco || "", Cuenta: a?.nCuenta || "",
       ...distribucionDesde(a || {}), DistribucionVersion: 2,
       SalarioIntegralUSD: remuneracionRegistrada(a) }));
   }
