@@ -52,8 +52,7 @@ export interface Pago {
 }
 
 export const PAGOS_DEFAULTS = {
-  // Valores iniciales de la plantilla; los topes máximos por concepto
-  // (imagen 1) se aplican en DISTRIBUCION_NOMINA y en NOMINA_PROFILE_MAX.
+  // Plantilla inicial editable individualmente: cada concepto admite 0–100 %.
   PctSueldo: 0.2, PctDisp: 0.1, PctResp: 0.15, PctRepr: 0, PctAntig: 0.08,
   DistribucionVersion: 3, PctProductiv: 0.2,
   PctLimpieza: 0.05, PctPuntual: 0.02, PctMovilidad: 0.05, PctCoordin: 0.15,
@@ -63,27 +62,20 @@ export const PAGOS_DEFAULTS = {
 };
 
 export const DISTRIBUCION_NOMINA = [
-  // Topes según la tabla manuscrita de administración (imagen 1, columna PESO).
-  { key: "PctSueldo", label: "Sueldo básico", max: 0.30, referencias: [0.30, 0.20, 0.18, 0.16, 0.15] },
-  { key: "PctDisp", label: "Prima por disponibilidad", max: 0.10, referencias: [0.10, 0.05, 0.03, 0] },
-  { key: "PctResp", label: "Prima por responsabilidad", max: 0.15, referencias: [0.15, 0.10, 0.05, 0] },
-  { key: "PctRepr", label: "Prima por representación", max: 0.15, referencias: [0.15, 0.10, 0.05, 0] },
-  { key: "PctAntig", label: "Prima por antigüedad", max: 0.10, referencias: [0.10, 0.05, 0.03, 0] },
-  { key: "PctLimpieza", label: "Bonificación por orden y limpieza", max: 0.15, referencias: [0.15, 0.05, 0.04, 0.03, 0] },
-  { key: "PctPuntual", label: "Bonificación por puntualidad", max: 0.15, referencias: [0.15, 0.02, 0.015, 0.01, 0] },
-  { key: "PctMovilidad", label: "Bonificación por movilidad (transporte)", max: 0.15, referencias: [0.15, 0.05, 0.03, 0.02, 0] },
-  { key: "PctCoordin", label: "Bonificación por coordinación", max: 0.15, referencias: [0.15, 0.10, 0.08, 0] },
-  { key: "PctProductiv", label: "Bonificación por productividad", max: 0.25, referencias: [] },
+  // Conceptos fijos; su participación se decide en cada expediente.
+  { key: "PctSueldo", label: "Sueldo básico" },
+  { key: "PctDisp", label: "Prima por disponibilidad" },
+  { key: "PctResp", label: "Prima por responsabilidad" },
+  { key: "PctRepr", label: "Prima por representación" },
+  { key: "PctAntig", label: "Prima por antigüedad" },
+  { key: "PctLimpieza", label: "Bonificación por orden y limpieza" },
+  { key: "PctPuntual", label: "Bonificación por puntualidad" },
+  { key: "PctMovilidad", label: "Bonificación por movilidad (transporte)" },
+  { key: "PctCoordin", label: "Bonificación por coordinación" },
+  { key: "PctProductiv", label: "Bonificación por productividad" },
 ] as const;
 
 export type DistribucionKey = typeof DISTRIBUCION_NOMINA[number]["key"];
-
-/** Opciones sin decimales escritos a mano; 0,5 % permite representar el 1,5 % de la tabla. */
-export function opcionesPorcentaje(max: number): number[] {
-  const values: number[] = [];
-  for (let value = 0; value <= max + 0.000001; value += 0.005) values.push(Math.round(value * 1000) / 1000);
-  return values.reverse();
-}
 
 export function distribucionDesde(source: Record<string, any>): Record<DistribucionKey, number> {
   return Object.fromEntries(DISTRIBUCION_NOMINA.map(({ key }) => [key, Number(source[key] ?? (key === "PctProductiv" ? source.PctCestaticket ?? PAGOS_DEFAULTS[key] : PAGOS_DEFAULTS[key]))])) as Record<DistribucionKey, number>;
@@ -93,11 +85,11 @@ export function totalDistribucion(source: Record<string, any>): number {
   return Math.round(DISTRIBUCION_NOMINA.reduce((total, { key }) => total + (Number(source[key]) || 0), 0) * 1000000) / 1000000;
 }
 
-export function validarDistribucion(source: Record<string, any>, limites: Record<string, number> = LIMITES_NOMINA): string {
+export function validarDistribucion(source: Record<string, any>): string {
   for (const field of DISTRIBUCION_NOMINA) {
     const value = Number(source[field.key]);
-    if (!Number.isFinite(value) || value < 0 || value > limites[field.key] + 0.000001) {
-      return `${field.label} debe estar entre 0 % y ${fmtPct(limites[field.key])}`;
+    if (!Number.isFinite(value) || value < 0 || value > 1 + 0.000001) {
+      return `${field.label} debe estar entre 0 % y ${fmtPct(1)}`;
     }
   }
   const total = totalDistribucion(source);
@@ -244,12 +236,10 @@ export function fmtCedula(v: any): string {
   return "V- " + s.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
-export const LIMITES_NOMINA: Record<string, number> = Object.fromEntries(DISTRIBUCION_NOMINA.map(f => [f.key, f.max]));
-/** Reparte en centésimas de punto porcentual; nunca supera topes ni pierde el 100 %. */
-export function equilibrarDistribucion(source: Record<string, any>, limites = LIMITES_NOMINA, cambio?: { key: string; valor: number }): Record<string, number> {
+/** Reparte en centésimas de punto porcentual; mantiene el 100 % con participaciones entre 0 y 100 %. */
+export function equilibrarDistribucion(source: Record<string, any>, cambio?: { key: string; valor: number }): Record<string, number> {
   const keys = DISTRIBUCION_NOMINA.map(f => f.key);
-  const caps = keys.map(k => Math.floor((limites[k] ?? 0) * 10000 + 0.00001));
-  if (caps.reduce((a,b)=>a+b,0) < 10000) throw new Error("Los topes deben permitir distribuir al menos 100 %.");
+  const caps = keys.map(() => 10000);
   const values = keys.map((k,i) => Math.max(0, Math.min(caps[i], Math.round((Number(source[k]) || 0)*10000))));
   const selected = cambio ? keys.indexOf(cambio.key as DistribucionKey) : -1;
   if (selected >= 0 && cambio) {

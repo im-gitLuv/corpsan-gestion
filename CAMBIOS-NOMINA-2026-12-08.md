@@ -1,19 +1,17 @@
-# Nómina: ficha maestra y distribución interactiva
+# Nómina: distribución individual y cargo laboral único
 
-Talento Humano es el único editor de los diez conceptos fijos. Las barras conservan el 100 % al redistribuir las participaciones y respetan los topes globales. Los topes se guardan en las propiedades del backend y se consultan desde ambos módulos. Para reducir un tope por debajo de una asignación existente, primero debe ajustarse el trabajador indicado.
+Cada trabajador define su distribución fija en Talento Humano. Las diez barras admiten de 0 a 100 % por concepto y redistribuyen las otras participaciones para conservar un total exacto de 100 %. Se eliminaron los topes globales y su consulta al backend, que bloqueaba las barras cuando devolvía «Acción no válida».
 
-Los nuevos pagos toman la remuneración base y la distribución de la ficha. Al guardar el pago no se modifica el perfil. Cada pago conserva una copia de sus porcentajes y remuneración para que cambios futuros del maestro no alteren recibos anteriores.
+En el registro de pagos la distribución aparece como tarjetas de solo lectura. Sin un trabajador seleccionado se muestran atenuadas y sin porcentajes de ejemplo. Cestaticket y bonificación especial asistencial conservan sus barras editables como adicionales del pago; comisiones, vacaciones y extraordinaria se registran por monto.
 
-Cestaticket y bonificación especial asistencial se asignan en cada pago, como porcentajes adicionales de la remuneración base. Comisiones, bono vacacional y bonificación especial extraordinaria se registran como montos en USD. Se incluyen en netos, recibos y resumen por concepto.
+Cargo se edita únicamente en Datos laborales. La tabla de trabajadores, la ficha imprimible y la nómina toman cargoLaboral. Cuando una ficha anterior solo tiene el cargo de Datos personales, ese valor se recupera en el campo laboral. La columna antigua se mantiene como espejo de compatibilidad, sin un segundo editor, para no alterar la estructura de la hoja.
 
-La ficha conserva el total registrado como remuneración base al abrirla; los conceptos variables dejan de ser constantes del expediente. Las columnas físicas antiguas se conservan por compatibilidad. Al guardar la ficha, sus antiguos campos variables se limpian.
+Los pagos anteriores mantienen sus porcentajes y remuneración del momento del registro. Guardar un pago no cambia el perfil del trabajador.
 
-Los perfiles anteriores mantienen las demás participaciones y trasladan su antigua participación fija de cestaticket a productividad para conservar el 100 %. El tope inicial de productividad es 25 %, editable en los topes globales. Los pagos anteriores conservan sus fórmulas y valores originales.
+## Activación
 
-## Activación del backend
-
-Actualizar el contenido de apps-script/Code.gs en Google Apps Script y publicar una nueva versión de la implementación existente, conservando la URL /exec. El push del frontend no publica automáticamente Apps Script. Al acceder se agregan las columnas nuevas al final de NOMINA_PERFILES y PAGOS sin sustituir datos históricos. Hasta actualizar el backend, la interfaz informa del error y bloquea la edición del maestro y creación de pagos.
+Actualizar apps-script/Code.gs en Google Apps Script y publicar una nueva versión de la implementación existente, conservando la URL /exec. El push del frontend no actualiza Apps Script. Es necesario actualizarlo para que el servidor acepte las participaciones individuales de 0 a 100 % y use el cargo laboral en las fórmulas de los recibos. Las propiedades antiguas de topes se ignoran.
 
 ## Comprobaciones
 
-npm test: incluye 500 movimientos de barras, validación de topes, migración de perfiles, importes adicionales, compatibilidad V2, paridad frontend/backend y protección del perfil al guardar pagos.
+npm test verifica 500 movimientos de distribución, cada concepto al 100 %, total constante, paridad de importes entre frontend/backend, compatibilidad de pagos anteriores, tarjetas sin controles, barras habilitadas y prioridad/persistencia del cargo laboral.

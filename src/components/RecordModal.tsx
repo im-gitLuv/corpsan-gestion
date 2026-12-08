@@ -10,7 +10,7 @@ import { COLS, GROUPS, HIDDEN_KEYS, type ColDef } from "@/lib/columns";
 import {
   PAGOS_DEFAULTS, distribucionDesde, equilibrarDistribucion, validarDistribucion,
 } from "@/lib/nomina";
-import PayrollDistribution, { usePayrollLimits } from "@/components/PayrollDistribution";
+import PayrollDistribution from "@/components/PayrollDistribution";
 import NumberInput from "@/components/NumberInput";
 import type { Empleado, HojaTH } from "@/lib/types";
 
@@ -26,7 +26,6 @@ const MONTH_KEYS = new Set(COLS.filter((c) => c.type === "month").map((c) => c.k
 const NUM_KEYS = new Set(COLS.filter((c) => c.type === "number").map((c) => c.key));
 
 export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerrar }: Props) {
-  const { limits, ready, error: limitsError } = usePayrollLimits();
   const [form, setForm] = useState<Record<string, any>>({});
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -45,12 +44,13 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
       const fallback = c.group === "distribucionNomina" ? PAGOS_DEFAULTS[c.key as keyof typeof PAGOS_DEFAULTS] : "";
       init[c.key] = empleado ? empleado[c.key] ?? fallback : fallback;
     });
-    Object.assign(init, equilibrarDistribucion(distribucionDesde(empleado || {}), limits));
+    Object.assign(init, equilibrarDistribucion(distribucionDesde(empleado || {})));
+    init.cargoLaboral = empleado?.cargoLaboral || empleado?.cargo || "";
     if (empleado?.totalRemuneracion) init.sueldoMensual = empleado.totalRemuneracion;
     ["bonoAlimentacion", "ayudaUnica", "comisiones", "bonoVacacional", "otros"].forEach(k=>init[k]="");
     setForm(init);
     setError("");
-  }, [abierto, empleado, limits]);
+  }, [abierto, empleado]);
 
   const total = useMemo(() => {
     return Number(form.sueldoMensual) || 0;
@@ -67,12 +67,11 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
       setError("Nombre y Apellido y Cédula son obligatorios");
       return;
     }
-    const distribucionError = validarDistribucion(form, limits);
+    const distribucionError = validarDistribucion(form);
     if (distribucionError) {
       setError(distribucionError);
       return;
     }
-    if (!ready) { setError(limitsError || "Cargando topes globales…"); return; }
     const data: Record<string, any> = {};
     COLS.forEach((c) => {
       if (c.key === "n" || c.key === "reciboAnio") return;
@@ -81,6 +80,7 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
       if (c.key === "totalRemuneracion") v = total || "";
       data[c.key] = v;
     });
+    data.cargo = data.cargoLaboral; // Espejo de compatibilidad: el único editor es Datos laborales.
     setGuardando(true);
     try {
       await onGuardar(data as Empleado);
@@ -119,8 +119,7 @@ export default function RecordModal({ abierto, hoja, empleado, onGuardar, onCerr
               </>
             )}
             {g.key === "distribucionNomina" && <>
-              {limitsError && <p role="alert">{limitsError}</p>}
-              <PayrollDistribution value={form} limits={limits} amount={total} onChange={ready ? v=>setForm(f=>({...f,...v})) : undefined} />
+              <PayrollDistribution value={form} amount={total} onChange={v=>setForm(f=>({...f,...v}))} />
             </>}
             {g.key === "recibos" && (
               <>

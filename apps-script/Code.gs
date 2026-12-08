@@ -235,8 +235,6 @@ function doPost(e) {
     if (b.action === 'tasa_list') return ok(tasasList());
     if (b.action === 'tasa_put') return ok(tasasPut(b));
     finSesion(b.token);
-    if (b.action === 'nomina_limites_get') return ok({ok:true,limites:nominaLimites()});
-    if (b.action === 'nomina_limites_save') return ok(nominaLimitesSave(b.limites));
     if (b.action === 'ping') return ok(info());
     if (b.action === 'list') return ok(listar(b.hoja));
     if (b.action === 'pagos_list') return ok(pagosList(b.periodo));
@@ -395,7 +393,8 @@ function listar(hoja) {
   const seen={};rows=rows.filter(function(r){const estado=normTxt(r.estado||'ACTIVO');r.estado=estado;const selected=hoja==='inactivos'?'INACTIVO':'ACTIVO';if(estado!==selected)return false;const id=String(r.cedula);if(seen[id])throw new Error('Cédula duplicada entre bases de personal: '+id);seen[id]=true;return true;});
   const perfiles=nominaPerfilMap();
   rows.forEach(function(r){
-    const perfil=perfiles[cedulaCanon(r.cedula)] || nominaPlantilla();
+    r.cargoLaboral=r.cargoLaboral||r.cargo||'';
+    const perfil=perfiles[cedulaCanon(r.cedula)] || NOMINA_PROFILE_DEFAULTS;
     NOMINA_PROFILE_KEYS.forEach(function(k){r[k]=Number(perfil[k] === undefined ? NOMINA_PROFILE_DEFAULTS[k] : perfil[k]);});
   });
   return {ok:true,data:rows};
@@ -426,6 +425,7 @@ function crear(hoja, datos) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    if(datos.cargoLaboral!==undefined)datos.cargo=datos.cargoLaboral;
     prepararPerfilNomina(datos);
     const h = sh(hoja);
     const est = estructura(h);
@@ -454,6 +454,7 @@ function crear(hoja, datos) {
 }
 
 function actualizar(hoja, fila, check, datos, usuario) {
+  if(datos.cargoLaboral!==undefined)datos.cargo=datos.cargoLaboral;
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -529,31 +530,6 @@ const NOMINA_PROFILE_KEYS = ['PctSueldo','PctDisp','PctResp','PctRepr','PctAntig
 // Mantener las posiciones históricas; las nuevas columnas se agregan al final.
 const NOMINA_PROFILE_HEADERS = ['Cedula','PctSueldo','PctDisp','PctResp','PctRepr','PctAntig','PctCestaticket','PctLimpieza','PctPuntual','PctMovilidad','PctCoordin','Actualizado','PctProductiv'];
 const NOMINA_PROFILE_DEFAULTS = {PctSueldo:0.20,PctDisp:0.10,PctResp:0.15,PctRepr:0,PctAntig:0.08,PctLimpieza:0.05,PctPuntual:0.02,PctMovilidad:0.05,PctCoordin:0.15,PctProductiv:0.20};
-const NOMINA_PROFILE_MAX = {PctSueldo:0.30,PctDisp:0.10,PctResp:0.15,PctRepr:0.15,PctAntig:0.10,PctLimpieza:0.15,PctPuntual:0.15,PctMovilidad:0.15,PctCoordin:0.15,PctProductiv:0.25};
-function nominaLimites(){
-  const raw=PropertiesService.getScriptProperties().getProperty('NOMINA_LIMITES');
-  return raw ? JSON.parse(raw) : NOMINA_PROFILE_MAX;
-}
-function nominaLimitesSave(limites){
-  const lock=LockService.getScriptLock(); lock.waitLock(10000);
-  try {
-    let total=0; const clean={};
-    NOMINA_PROFILE_KEYS.forEach(function(k){const v=Number(limites && limites[k]);if(!Number.isFinite(v)||v<0||v>1)throw new Error('Tope inválido: '+k);clean[k]=v;total+=v;});
-    if(total<1-0.000001)throw new Error('Los topes deben permitir distribuir al menos 100 %.');
-    const perfiles=nominaPerfilMap();
-    Object.keys(perfiles).forEach(function(id){NOMINA_PROFILE_KEYS.forEach(function(k){if(Number(perfiles[id][k])>clean[k]+0.000001)throw new Error('Ajusta primero el trabajador '+id+': '+k+' supera el nuevo tope.');});});
-    // La plantilla se adapta a los topes nuevos; los perfiles guardados deben respetarlos.
-    PropertiesService.getScriptProperties().setProperty('NOMINA_LIMITES',JSON.stringify(clean));
-    return {ok:true,limites:clean};
-  } finally {lock.releaseLock();}
-}
-function nominaPlantilla(){
-  const caps=nominaLimites(), result={}, keys=NOMINA_PROFILE_KEYS;
-  keys.forEach(function(k){result[k]=Math.min(NOMINA_PROFILE_DEFAULTS[k],caps[k]);});
-  let faltante=1-keys.reduce(function(t,k){return t+result[k];},0);
-  keys.forEach(function(k){const add=Math.min(Math.max(0,faltante),caps[k]-result[k]);result[k]+=add;faltante-=add;});
-  return result;
-}
 
 function cedulaCanon(value) { return String(value == null ? '' : value).replace(/\D/g,''); }
 function calcularRemuneracion(datos) {
@@ -591,10 +567,10 @@ function nominaPerfilMap() {
   return map;
 }
 function validarPerfilNomina(datos) {
-  let total=0; const limites=nominaLimites();
+  let total=0;
   NOMINA_PROFILE_KEYS.forEach(function(k){
     const value=Number(datos[k]);
-    if(!Number.isFinite(value)||value<0||value>limites[k]+0.000001)throw new Error('Porcentaje de '+k+' fuera del máximo permitido');
+    if(!Number.isFinite(value)||value<0||value>1+0.000001)throw new Error('Porcentaje de '+k+' debe estar entre 0 y 100 %');
 
     total+=value;
   });
@@ -1315,7 +1291,7 @@ function pagosList(periodo) {
     const persona=personas[cedulaCanon(p.Cedula)];
     const faltantes=[];
     if(!persona){p.FaltantesTalentoHumano=['vínculo con el expediente'];return;}
-    p.Nombre=persona.nombre||'';p.Cargo=persona.cargo||persona.cargoLaboral||'';
+    p.Nombre=persona.nombre||'';p.Cargo=persona.cargoLaboral||'';
     // Fecha de ingreso para recibos y anticipos: primero la fecha IVSS (Talento Humano), con respaldo en la real.
     p.FechaIngreso=persona.ingresoIVSS||persona.ingresoReal||'';p.Banco=persona.banco||'';p.Cuenta=persona.nCuenta||'';
     p.SalarioSemanalFuente=persona.salarioSemanal||'';p.SueldoMensualFuente=persona.sueldoMensual||'';
@@ -1341,7 +1317,7 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
       const personas = listar('activos').data.concat(listar('inactivos').data);
       const persona = personas.find(function (p) { return cedulaCanon(p.cedula) === cedulaCanon(datos.Cedula); });
       if (!persona) return { ok: false, msg: 'El trabajador no existe en Talento Humano' };
-      datos.Nombre=persona.nombre||'';datos.Cargo=persona.cargo||persona.cargoLaboral||'';
+      datos.Nombre=persona.nombre||'';datos.Cargo=persona.cargoLaboral||'';
       // Fecha de ingreso del recibo: fecha IVSS de Talento Humano, con respaldo en la fecha real.
       datos.FechaIngreso=persona.ingresoIVSS||persona.ingresoReal||'';datos.Banco=persona.banco||'';datos.Cuenta=persona.nCuenta||'';
       datos.SalarioIntegralUSD=remuneracionRegistrada(persona);
@@ -1418,7 +1394,7 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
     const ced = letras(est.idxCedula);
     const destino = filaReal || ultima + 1;
     const idxIVSS = est.mapa.indexOf('ingresoIVSS');
-    [['Nombre','nombre'],['Cargo','cargo'],['FechaIngreso','ingresoReal'],['Banco','banco'],['Cuenta','nCuenta']].forEach(function (par) {
+    [['Nombre','nombre'],['Cargo','cargoLaboral'],['FechaIngreso','ingresoReal'],['Banco','banco'],['Cuenta','nCuenta']].forEach(function (par) {
       const idx = est.mapa.indexOf(par[1]);
       if (idx < 0) { fila[PAGOS_HEADERS.indexOf(par[0])] = ''; return; }
       const col = letras(idx);
@@ -1497,7 +1473,7 @@ function cerrarMes(periodo, tasa) {
         Periodo: periodo,
         Cedula: cedula,
         Nombre: a.nombre || '',
-        Cargo: a.cargo || a.cargoLaboral || '',
+        Cargo: a.cargoLaboral || '',
         FechaIngreso: a.ingresoIVSS || a.ingresoReal || '',
         Banco: a.banco || '',
         Cuenta: a.nCuenta || '',

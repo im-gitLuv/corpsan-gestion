@@ -15,7 +15,7 @@ import { Ic, Icons } from "@/components/icons";
 import { useToast } from "@/components/Toaster";
 import { MonthPicker } from "@/components/MonthPicker";
 import NumberInput from "@/components/NumberInput";
-import PayrollDistribution, { PercentageBar, usePayrollLimits } from "@/components/PayrollDistribution";
+import { PayrollDistributionCards, PercentageBar } from "@/components/PayrollDistribution";
 import NominaSkeleton from "@/components/NominaSkeleton";
 import SlideTabs from "@/components/SlideTabs";
 import Desplegable from "@/components/Desplegable";
@@ -127,7 +127,7 @@ export default function Nomina() {
           const base = {
             ...PAGOS_DEFAULTS,
             ID: id, Periodo: periodo, Cedula: String(a.cedula), Nombre: a.nombre,
-            Cargo: a.cargo || "", FechaIngreso: a.ingresoIVSS || a.ingresoReal || "", Banco: a.banco || "",
+            Cargo: a.cargoLaboral || "", FechaIngreso: a.ingresoIVSS || a.ingresoReal || "", Banco: a.banco || "",
             Cuenta: a.nCuenta || "", Estado: "Calculado", TasaBCV: Number(tasa),
             ...distribucionDesde(a), DistribucionVersion: 3,
             SalarioIntegralUSD: remuneracionRegistrada(a),
@@ -621,7 +621,6 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
   onGuardar: (p: Pago) => Promise<void>;
   onCerrar: () => void;
 }) {
-  const { limits, ready, error: limitsError } = usePayrollLimits();
   const [form, setForm] = useState<Pago>({ ...pago });
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -643,7 +642,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
 
   function elegirTrabajador(cedula: string) {
     const a = trabajadores.find((p) => cedulaKey(p.cedula) === cedulaKey(cedula));
-    setForm((f) => ({ ...f, Cedula: cedula, Nombre: a?.nombre || "", Cargo: a?.cargo || "",
+    setForm((f) => ({ ...f, Cedula: cedula, Nombre: a?.nombre || "", Cargo: a?.cargoLaboral || "",
       // Fecha de ingreso del recibo: fecha IVSS del expediente, con respaldo en la fecha real.
       FechaIngreso: a?.ingresoIVSS || a?.ingresoReal || "", Banco: a?.banco || "", Cuenta: a?.nCuenta || "",
       ...distribucionDesde(a || {}), DistribucionVersion: 3,
@@ -657,9 +656,8 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(form.Periodo)) return setError("Selecciona un período válido");
     if (!Number.isFinite(Number(form.TasaBCV)) || Number(form.TasaBCV) <= 0) return setError("Indica una tasa BCV mayor que cero");
     if (!Number.isFinite(Number(form.SalarioIntegralUSD)) || Number(form.SalarioIntegralUSD) <= 0) return setError("Completa «Total remuneración» del trabajador en Talento Humano antes de registrar el pago");
-    if (nuevo && !ready) return setError(limitsError || "Cargando topes globales…");
     if (nuevo && Number(form.DistribucionVersion) >= 3) {
-      const distribucionError = validarDistribucion(form, limits);
+      const distribucionError = validarDistribucion(form);
       if (distribucionError) return setError(distribucionError);
     }
     if (Number(form.DistribucionVersion)>=3 && ["ComisionesUSD","BonoVacacionalUSD","ExtraordinariaUSD"].some(k=>!Number.isFinite(Number(form[k]||0))||Number(form[k]||0)<0)) return setError("Los montos adicionales deben ser números positivos o cero.");
@@ -731,7 +729,7 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
           <h4>Distribución fija de Talento Humano</h4>
           <label>Remuneración base mensual (USD)<input disabled value={fmtBs(Number(form.SalarioIntegralUSD)||0)} /></label>
           <p className="tiny">Porcentajes de solo lectura. Se modifican en el expediente de Talento Humano. Los pagos guardados conservan la distribución del momento del pago.</p>
-          {Number(form.DistribucionVersion)>=3 ? <PayrollDistribution value={form} limits={limits} amount={Number(form.SalarioIntegralUSD)||0} /> : <div className="grid2">{DISTRIBUCION_NOMINA.filter(f=>f.key!=="PctProductiv").map(f=><label key={f.key}>{f.label}<input disabled value={fmtPct(form[f.key])} /></label>)}</div>}
+          <PayrollDistributionCards value={form} selected={!!form.Cedula} amount={Number(form.SalarioIntegralUSD)||0} />
         </div>
         <div className="form-section">
           <h4>Remuneraciones adicionales del pago</h4>

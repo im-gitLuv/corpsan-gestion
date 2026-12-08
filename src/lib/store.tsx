@@ -28,6 +28,8 @@ interface DataCtx {
 
 const Ctx = createContext<DataCtx | null>(null);
 
+const cargoLaboralUnico = (p: Empleado): Empleado => ({ ...p, cargoLaboral: p.cargoLaboral || p.cargo || "" });
+
 const LS_DEMO = (h: HojaTH) => `cs_demo_${h}`;
 
 /** Espera mínima entre recargas automáticas al volver a la pestaña (ms). */
@@ -36,9 +38,9 @@ const INTERVALO_RECARGA_MS = 60000;
 function leerDemo(h: HojaTH): Empleado[] {
   try {
     const raw = localStorage.getItem(LS_DEMO(h));
-    if (raw) return JSON.parse(raw);
+    if (raw) return JSON.parse(raw).map(cargoLaboralUnico);
   } catch { /* usar semilla */ }
-  return h === "activos" ? [...DEMO_ACTIVOS] : [...DEMO_INACTIVOS];
+  return (h === "activos" ? [...DEMO_ACTIVOS] : [...DEMO_INACTIVOS]).map(cargoLaboralUnico);
 }
 
 function guardarDemo(h: HojaTH, rows: Empleado[]) {
@@ -69,8 +71,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         apiPost({ action: "list", hoja: "inactivos", token: user?.token }),
       ]);
       if (!a.ok) throw new Error(a.msg || "respuesta inválida del backend");
-      setActivos(a.data || []);
-      setInactivos(i.ok ? i.data || [] : []);
+      setActivos((a.data || []).map(cargoLaboralUnico));
+      setInactivos((i.ok ? i.data || [] : []).map(cargoLaboralUnico));
       setConn("ok");
       setError("");
     } catch (e: any) {

@@ -84,7 +84,7 @@ export const COLS: ColDef[] = [
   { key: "contactoTelefono", label: "Teléfono", type: "text", group: "emergencia" },
 
   // ── DATOS LABORALES (cols 27-32)
-  { key: "cargoLaboral", label: "Cargo (ficha laboral)", type: "text", group: "laboral" },
+  { key: "cargoLaboral", label: "Cargo", type: "text", group: "laboral" },
   { key: "supervisor", label: "Supervisor Directo", type: "text", group: "laboral" },
   { key: "jornada", label: "Jornada", type: "select", group: "laboral", options: ["", "LUNES A VIERNES", "LUNES A SABADO", "LUNES A DOMINGO", "ROTATIVA"] },
   { key: "tipoNomina", label: "Tipo de Nómina", type: "text", group: "laboral", table: true },
@@ -135,7 +135,7 @@ export const COLS: ColDef[] = [
 ];
 
 /** Claves de los campos que no se muestran/editan en el formulario. */
-export const HIDDEN_KEYS = new Set(["reciboAnio", "bonoAlimentacion", "ayudaUnica", "comisiones", "bonoVacacional", "otros"]);
+export const HIDDEN_KEYS = new Set(["reciboAnio", "cargo", "bonoAlimentacion", "ayudaUnica", "comisiones", "bonoVacacional", "otros"]);
 
 export const colByKey: Record<string, ColDef> = Object.fromEntries(
   COLS.map((c) => [c.key, c])

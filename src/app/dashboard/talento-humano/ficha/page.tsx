@@ -110,7 +110,7 @@ function Ficha() {
         <table className="fch-tabla">
           <tbody>
             <tr>
-              {fila("Cargo", persona.cargo || persona.cargoLaboral)}
+              {fila("Cargo", persona.cargoLaboral)}
               {fila("Supervisor Directo", persona.supervisor)}
             </tr>
             <tr>

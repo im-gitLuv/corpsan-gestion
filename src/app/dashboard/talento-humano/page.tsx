@@ -8,7 +8,6 @@ import { CurrencyValue } from "@/components/CurrencyTools";
  */
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { PayrollLimitsEditor } from "@/components/PayrollDistribution";
 import RecordModal from "@/components/RecordModal";
 import { Ic, Icons } from "@/components/icons";
 import { useToast } from "@/components/Toaster";
@@ -63,7 +62,6 @@ export default function TalentoHumano() {
     <div>
       {conn === "demo" && <p className="demo-notice">Demostración: este personal es ficticio y se guarda solo en este navegador.</p>}
 
-      <PayrollLimitsEditor />
       <div className="toolbar">
         <div className="tabs">
           <button className={hoja === "activos" ? "active" : ""} onClick={() => setHoja("activos")}>
@@ -129,7 +127,7 @@ export default function TalentoHumano() {
                   </td>
                   <td>{r.cedula ?? ""}</td>
                   <td>{r.edad ?? "—"}</td>
-                  <td>{r.cargo ?? r.cargoLaboral ?? ""}</td>
+                  <td>{r.cargoLaboral ?? ""}</td>
                   <td className="col-sec">{r.telefono ?? ""}</td>
                   <td className="col-sec">{r.tipoNomina ?? ""}</td>
                   <td className="col-sec">{fmtFecha(r.ingresoReal)}</td>
