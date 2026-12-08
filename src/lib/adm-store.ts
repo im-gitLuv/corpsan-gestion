@@ -5,7 +5,7 @@
  * modo demo con localStorage y utilidades de exportación.
  * Con backend: usa las acciones adm_* de Apps Script (con token de sesión).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { apiPost, getUrl } from "./api";
 import { useAuth } from "./auth";
 import {
@@ -13,7 +13,10 @@ import {
   type AdmResumen, type AdmRow,
 } from "./adm";
 import { bankName } from "./business";
-import type { FinanzasData } from "./finanzas";
+import type { CuentaFin } from "./finanzas";
+
+/** Espera mínima entre recargas automáticas al volver a la pestaña (ms). */
+const INTERVALO_RECARGA_MS = 60000;
 
 const LS_ADM = (coleccion: string) => `cs_demo_adm_${coleccion}`;
 
@@ -52,9 +55,11 @@ export function useAdm(colecciones: string[]): AdmApi {
   const [error, setError] = useState("");
   const [listo, setListo] = useState(false);
   const clave = colecciones.join(",");
+  const ultimaCarga = useRef(0);
 
   const recargar = useCallback(async () => {
     setConn("cargando"); setError("");
+    ultimaCarga.current = Date.now();
     const pedidas = clave.split(",").filter(Boolean);
     const hoy = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Caracas" });
     const locales = () => {
@@ -85,8 +90,12 @@ export function useAdm(colecciones: string[]): AdmApi {
   }, [clave, user?.token]);
 
   useEffect(() => { void recargar(); }, [recargar]);
+  // Al volver a la pestaña se recarga solo si la última carga tiene más de un minuto:
+  // cada recarga son llamadas a Apps Script (2-10 s) y sin límite el sistema parece congelarse.
   useEffect(() => {
-    const onVis = () => { if (document.visibilityState === "visible") void recargar(); };
+    const onVis = () => {
+      if (document.visibilityState === "visible" && Date.now() - ultimaCarga.current > INTERVALO_RECARGA_MS) void recargar();
+    };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [recargar]);
@@ -144,16 +153,26 @@ export function useBancos(): { opciones: string[]; cargando: boolean } {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      let data: FinanzasData | null = null;
+      let nombres: string[] = [];
       if (!getUrl()) {
+        // Demo: usa las cuentas guardadas localmente si existen.
         const raw = localStorage.getItem("cs_demo_finanzas");
-        data = raw ? JSON.parse(raw) : null;
+        const data = raw ? JSON.parse(raw) : null;
+        nombres = [...new Set<string>((data?.cuentas || []).map((c: CuentaFin) => bankName(c)).filter((n: string) => n && n !== "Banco pendiente"))];
       } else if (user?.token) {
-        const r = await apiPost({ action: "fin_list", token: user.token });
-        if (r.ok) data = { movimientos: r.movimientos || [], cuentas: r.cuentas || [], categorias: r.categorias || [], control: r.control || {}, ajustes: r.ajustes || [] };
+        // Ligero: solo nombres de bancos (fin_bancos). Si el Web App publicado
+        // todavía no tiene la acción, cae a fin_list y memoriza el resultado.
+        const r = await apiPost({ action: "fin_bancos", token: user.token });
+        if (r.ok && Array.isArray(r.bancos)) {
+          nombres = r.bancos;
+        } else {
+          const full = await apiPost({ action: "fin_list", token: user.token });
+          if (full.ok) {
+            nombres = [...new Set<string>((full.cuentas || []).map((c: CuentaFin) => bankName(c)).filter((n: string) => n && n !== "Banco pendiente"))];
+          }
+        }
       }
-      const nombres = new Set<string>((data?.cuentas || []).map((c) => bankName(c)).filter((n) => n && n !== "Banco pendiente"));
-      setOpciones([...nombres]);
+      setOpciones(nombres);
     } catch { setOpciones([]); }
     finally { setCargando(false); }
   }, [user?.token]);

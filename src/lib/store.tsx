@@ -5,7 +5,7 @@
  * (activos / inactivos) desde Apps Script o desde el modo demo local,
  * y expone las operaciones CRUD comunes.
  */
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { apiPost, getUrl } from "./api";
 import { DEMO_ACTIVOS, DEMO_INACTIVOS } from "./demo";
 import type { Empleado, HojaTH } from "./types";
@@ -30,6 +30,9 @@ const Ctx = createContext<DataCtx | null>(null);
 
 const LS_DEMO = (h: HojaTH) => `cs_demo_${h}`;
 
+/** Espera mínima entre recargas automáticas al volver a la pestaña (ms). */
+const INTERVALO_RECARGA_MS = 60000;
+
 function leerDemo(h: HojaTH): Empleado[] {
   try {
     const raw = localStorage.getItem(LS_DEMO(h));
@@ -48,8 +51,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [inactivos, setInactivos] = useState<Empleado[]>([]);
   const [conn, setConn] = useState<ConnState>("cargando");
   const [error, setError] = useState("");
+  const ultimaCarga = useRef(0);
 
   const recargar = useCallback(async () => {
+    ultimaCarga.current = Date.now();
     if (!getUrl()) {
       setActivos(leerDemo("activos"));
       setInactivos(leerDemo("inactivos"));
@@ -79,9 +84,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { recargar(); }, [recargar]);
 
-  // recargar al volver a la pestaña (por si editaron el sheet directamente)
+  // recargar al volver a la pestaña (por si editaron el sheet directamente),
+  // pero solo si la última carga tiene más de un minuto: recargar cuesta una
+  // llamada a Apps Script por cada hoja y sin límite el sistema parece congelarse.
   useEffect(() => {
-    const onVis = () => { if (document.visibilityState === "visible" && getUrl()) recargar(); };
+    const onVis = () => { if (document.visibilityState === "visible" && getUrl() && Date.now() - ultimaCarga.current > INTERVALO_RECARGA_MS) recargar(); };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [recargar]);
