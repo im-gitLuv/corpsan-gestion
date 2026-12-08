@@ -248,7 +248,7 @@ export default function Nomina() {
       <div className="panel">
         <h3>Cerrar {mesNombre(periodo)} de {periodo.slice(0, 4)}</h3>
         <p className="muted" style={{ marginBottom: 14 }}>
-          La tasa se congela en cada pago: el histórico nunca se recalcula. Los pagos ya existentes no se tocan.
+          Cerrar el mes crea los pagos faltantes con esta tasa y conserva los existentes. Puedes editar después cualquier pago para corregir sus valores y recalcularlo.
         </p>
         <div className="cfg-row">
           <MonthPicker value={periodo} onChange={(valor) => { setPeriodo(valor); sessionStorage.setItem("cs_nomina_periodo", valor); }} />
