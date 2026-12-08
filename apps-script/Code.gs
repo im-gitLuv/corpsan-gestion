@@ -251,6 +251,7 @@ function doPost(e) {
     if (b.action === 'adm_del') return ok(admDel(b.token, b.coleccion, b.id));
     if (b.action === 'adm_resumen') return ok(admResumen());
     if (b.action === 'fin_list')   { const user=finSesion(b.token); finPrepare2026(user); finNumerosCuenta(user); return ok(finList()); }
+    if (b.action === 'fin_bancos') return ok(finBancos()); // lectura ligera: solo nombres de bancos
     if (b.action === 'fin_cuenta') return ok(finCuentaSave(b.token,b.data,b.operacion));
     if (b.action === 'fin_cuenta_eliminar') return ok(finCuentaDelete(b.token,b.cuenta));
     if (b.action === 'fin_save')   return ok(finSave(b.token, b.data, b.permitirDuplicado));
@@ -531,9 +532,11 @@ const NOMINA_PROFILE_DEFAULTS = {
   PctSueldo:0.20,PctDisp:0.10,PctResp:0.15,PctRepr:0,PctAntig:0.08,
   PctCestaticket:0.20,PctLimpieza:0.05,PctPuntual:0.02,PctMovilidad:0.05,PctCoordin:0.15
 };
+// Topes máximos por concepto de nómina según la tabla de administración
+// (imagen 1, columna PESO). Deben coincidir con DISTRIBUCION_NOMINA en src/lib/nomina.ts.
 const NOMINA_PROFILE_MAX = {
-  PctSueldo:0.20,PctDisp:0.10,PctResp:0.15,PctRepr:0.15,PctAntig:0.10,
-  PctCestaticket:0.20,PctLimpieza:0.05,PctPuntual:0.02,PctMovilidad:0.05,PctCoordin:0.15
+  PctSueldo:0.30,PctDisp:0.10,PctResp:0.15,PctRepr:0.15,PctAntig:0.10,
+  PctCestaticket:0.20,PctLimpieza:0.15,PctPuntual:0.15,PctMovilidad:0.15,PctCoordin:0.15
 };
 
 function cedulaCanon(value) { return String(value == null ? '' : value).replace(/\D/g,''); }
@@ -1292,7 +1295,8 @@ function pagosList(periodo) {
     const faltantes=[];
     if(!persona){p.FaltantesTalentoHumano=['vínculo con el expediente'];return;}
     p.Nombre=persona.nombre||'';p.Cargo=persona.cargo||persona.cargoLaboral||'';
-    p.FechaIngreso=persona.ingresoReal||'';p.Banco=persona.banco||'';p.Cuenta=persona.nCuenta||'';
+    // Fecha de ingreso para recibos y anticipos: primero la fecha IVSS (Talento Humano), con respaldo en la real.
+    p.FechaIngreso=persona.ingresoIVSS||persona.ingresoReal||'';p.Banco=persona.banco||'';p.Cuenta=persona.nCuenta||'';
     p.SalarioSemanalFuente=persona.salarioSemanal||'';p.SueldoMensualFuente=persona.sueldoMensual||'';
     if(!p.Banco)faltantes.push('banco');if(!p.Cuenta)faltantes.push('número de cuenta');
     if(!remuneracionRegistrada(persona))faltantes.push('remuneración total');
@@ -1317,7 +1321,8 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
       const persona = personas.find(function (p) { return cedulaCanon(p.cedula) === cedulaCanon(datos.Cedula); });
       if (!persona) return { ok: false, msg: 'El trabajador no existe en Talento Humano' };
       datos.Nombre=persona.nombre||'';datos.Cargo=persona.cargo||persona.cargoLaboral||'';
-      datos.FechaIngreso=persona.ingresoReal||'';datos.Banco=persona.banco||'';datos.Cuenta=persona.nCuenta||'';
+      // Fecha de ingreso del recibo: fecha IVSS de Talento Humano, con respaldo en la fecha real.
+      datos.FechaIngreso=persona.ingresoIVSS||persona.ingresoReal||'';datos.Banco=persona.banco||'';datos.Cuenta=persona.nCuenta||'';
       datos.SalarioIntegralUSD=remuneracionRegistrada(persona);
       NOMINA_PROFILE_KEYS.forEach(function(k){if(datos[k]===undefined)datos[k]=Number(persona[k]);});
       datos.DistribucionVersion=2;
@@ -1377,11 +1382,21 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
     const hoja = "'" + th.getName().replace(/'/g, "''") + "'!";
     const ced = letras(est.idxCedula);
     const destino = filaReal || ultima + 1;
+    const idxIVSS = est.mapa.indexOf('ingresoIVSS');
     [['Nombre','nombre'],['Cargo','cargo'],['FechaIngreso','ingresoReal'],['Banco','banco'],['Cuenta','nCuenta']].forEach(function (par) {
       const idx = est.mapa.indexOf(par[1]);
       if (idx < 0) { fila[PAGOS_HEADERS.indexOf(par[0])] = ''; return; }
       const col = letras(idx);
-      fila[PAGOS_HEADERS.indexOf(par[0])] = '=IFERROR(INDEX(' + hoja + col + ':' + col + ',MATCH(VALUE($C' + destino + '),' + hoja + ced + ':' + ced + ',0)),"SIN VINCULO")';
+      const buscar = 'MATCH(VALUE($C' + destino + '),' + hoja + ced + ':' + ced + ',0)';
+      // FechaIngreso: prefiere la fecha IVSS del expediente; si está vacía o no existe la columna, usa la fecha real.
+      if (par[0] === 'FechaIngreso' && idxIVSS >= 0) {
+        const colIVSS = letras(idxIVSS);
+        const ivss = 'INDEX(' + hoja + colIVSS + ':' + colIVSS + ',' + buscar + ')';
+        const real = 'INDEX(' + hoja + col + ':' + col + ',' + buscar + ')';
+        fila[PAGOS_HEADERS.indexOf(par[0])] = '=IFERROR(IF(' + ivss + '<>"",' + ivss + ',' + real + '),"SIN VINCULO")';
+        return;
+      }
+      fila[PAGOS_HEADERS.indexOf(par[0])] = '=IFERROR(INDEX(' + hoja + col + ':' + col + ',' + buscar + '),"SIN VINCULO")';
     });
     if (filaReal) {
       h.getRange(filaReal, 1, 1, PAGOS_HEADERS.length).setValues([fila]);
@@ -1448,7 +1463,7 @@ function cerrarMes(periodo, tasa) {
         Cedula: cedula,
         Nombre: a.nombre || '',
         Cargo: a.cargo || a.cargoLaboral || '',
-        FechaIngreso: a.ingresoReal || '',
+        FechaIngreso: a.ingresoIVSS || a.ingresoReal || '',
         Banco: a.banco || '',
         Cuenta: a.nCuenta || '',
         Estado: 'Calculado',
@@ -1541,6 +1556,18 @@ function finList() {
   const ajustesSheet=ss().getSheetByName('FIN_AJUSTES_SALDO');
   const ajustes=ajustesSheet ? finTabla('FIN_AJUSTES_SALDO').rows.map(function(a){return {ID:a.ID,Cuenta:a.Cuenta,Periodo:a.Periodo,Valor:Number(a.Valor),Oficial:a.Oficial,Usuario:a.Usuario,Fecha:a.Fecha,Motivo:a.Motivo,Anterior:a.Anterior};}) : [];
   return { ok: true, bancosVersion: 3, movimientos: movimientos, cuentas: finTabla('FIN_CUENTAS').rows, categorias: categorias, control: Object.assign(control,{Base2026Version:ss().getSheetByName('FIN_MIGRACION_20261106')?1:0}), ajustes:ajustes };
+}
+
+// Lista ligera de bancos: solo los nombres de FIN_CUENTAS, sin movimientos.
+// La usan los formularios administrativos («Banco con el que se pagó») para
+// no descargar los ~4.648 movimientos de fin_list en cada pestaña.
+function finBancos() {
+  const nombres = {};
+  finTabla('FIN_CUENTAS').rows.forEach(function(c) {
+    const n = bankName(c);
+    if (n && n !== 'Banco pendiente') nombres[n] = true;
+  });
+  return { ok: true, bancos: Object.keys(nombres).sort() };
 }
 function finSave(token, input, permitirDuplicado) {
   const usuario = finSesion(token);
@@ -1689,6 +1716,148 @@ function finCierre(token, periodo) {
     SpreadsheetApp.flush();
     return { ok: true, cierre: copia, existente: false };
   } finally { lock.releaseLock(); }
+}
+
+// ════════════════════════════════════════════════════════════
+// TASAS BCV — pestaña TASAS_BCV (Fase F1)
+// Persistencia de la tasa oficial: sobrevive a los arranques fríos
+// de Vercel y sirve de fuente única para congelar la tasa de cada
+// documento (Fase F4).
+//
+// Columnas: fecha_vigencia | tasa | fuente | consultado_en | estado | usuario
+//  · "tasa" se guarda como TEXTO para conservar todos los decimales que
+//    publica el BCV (sin redondeo del hoja de cálculo).
+//  · Una fila por fecha_vigencia; si el BCV corrige la tasa del día, la
+//    fila anterior queda con estado "reemplazada" (auditoría completa).
+//
+// CONFIGURACIÓN (una sola vez):
+//   1) Editor de Apps Script → Configuración del proyecto → Propiedades del
+//      script → añadir propiedad: TASA_PUT_KEY = (clave secreta que elijas)
+//   2) La misma clave se configura en Vercel como variable de entorno
+//      TASA_PUT_KEY (la usa el endpoint /api/bcv para escribir).
+//
+// Acciones nuevas expuestas en doPost:
+//   tasa_list → historial reciente + tasa activa (lectura pública)
+//   tasa_put  → escritura protegida por TASA_PUT_KEY (la llama el cron)
+// ════════════════════════════════════════════════════════════
+
+const HOJA_TASAS = 'TASAS_BCV';
+const TASAS_HEADERS = ['fecha_vigencia', 'tasa', 'fuente', 'consultado_en', 'estado', 'usuario'];
+const TASAS_FUENTES = ['bcv.org.ve', 'bcv.today'];
+const TASAS_ESTADOS = ['verificada', 'respaldo', 'reemplazada'];
+
+/** Fecha de hoy (o la dada) en zona horaria de Caracas, formato YYYY-MM-DD. */
+function fechaCaracas_(d) { return Utilities.formatDate(d || new Date(), 'America/Caracas', 'yyyy-MM-dd'); }
+
+/** Crea (una vez) o devuelve la pestaña TASAS_BCV con formato de texto en columnas clave. */
+function tasasHoja_() {
+  const libro = ss();
+  let h = libro.getSheetByName(HOJA_TASAS);
+  if (!h) {
+    h = libro.insertSheet(HOJA_TASAS);
+    h.appendRow(TASAS_HEADERS);
+    h.getRange(1, 1, 1, TASAS_HEADERS.length).setFontWeight('bold');
+    h.setFrozenRows(1);
+    h.getRange(2, 1, h.getMaxRows() - 1, 1).setNumberFormat('@'); // fecha_vigencia como texto
+    h.getRange(2, 2, h.getMaxRows() - 1, 1).setNumberFormat('@'); // tasa como texto (sin redondeo)
+    h.getRange(2, 4, h.getMaxRows() - 1, 1).setNumberFormat('@'); // consultado_en (ISO) como texto
+  }
+  return h;
+}
+
+/** Filas de TASAS_BCV normalizadas (todas como texto). */
+function tasasFilas_() {
+  const h = tasasHoja_();
+  const ultima = h.getLastRow();
+  if (ultima < 2) return [];
+  return h.getRange(2, 1, ultima - 1, TASAS_HEADERS.length).getValues()
+    .filter(function (r) { return String(r[0] || '').trim() !== ''; })
+    .map(function (r) {
+      return {
+        fecha_vigencia: String(r[0]),
+        tasa: String(r[1]),
+        fuente: String(r[2]),
+        consultado_en: String(r[3]),
+        estado: String(r[4]),
+        usuario: String(r[5])
+      };
+    });
+}
+
+/**
+ * Última tasa vigente a "fecha" (tasa en efecto ese día, según el BCV).
+ * La usan los documentos (F4): devuelve {tasa, fecha_vigencia, fuente} o null.
+ */
+function tasasVigentes(fecha) {
+  const objetivo = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? String(fecha) : fechaCaracas_();
+  const candidatas = tasasFilas_().filter(function (f) {
+    return f.fecha_vigencia <= objetivo && f.estado !== 'reemplazada' && f.estado !== '';
+  });
+  if (!candidatas.length) return null;
+  candidatas.sort(function (a, b) {
+    return b.fecha_vigencia.localeCompare(a.fecha_vigencia) ||
+      String(b.consultado_en).localeCompare(String(a.consultado_en));
+  });
+  return { tasa: candidatas[0].tasa, fecha_vigencia: candidatas[0].fecha_vigencia, fuente: candidatas[0].fuente };
+}
+
+/** Acción tasa_list: historial reciente (máx. 60 filas) + tasa activa de hoy. Lectura pública. */
+function tasasList() {
+  return { ok: true, tasas: tasasFilas_().slice(-60), activa: tasasVigentes(fechaCaracas_()), hoy: fechaCaracas_() };
+}
+
+/**
+ * Acción tasa_put: escritura protegida por TASA_PUT_KEY.
+ * Valida tasa positiva y fecha real dentro de un rango razonable
+ * (7 días al pasado, 10 al futuro por publicaciones adelantadas).
+ * Escribe SOLO si la fecha es nueva o la tasa cambió (corrección del BCV).
+ */
+function tasasPut(b) {
+  const claveConfig = PropertiesService.getScriptProperties().getProperty('TASA_PUT_KEY');
+  if (!claveConfig) return { ok: false, msg: 'Configura la propiedad TASA_PUT_KEY en el proyecto de Apps Script.' };
+  if (String((b && b.clave) || '') !== claveConfig) return { ok: false, msg: 'Clave de tasas no válida.' };
+
+  b = b || {};
+  const tasa = String(b.tasa == null ? '' : b.tasa).trim();
+  const fecha = String(b.fecha_vigencia == null ? '' : b.fecha_vigencia).trim();
+  const fuente = String(b.fuente || '').trim();
+  const estado = String(b.estado || '').trim();
+  const consultado = String(b.consultado_en || '').trim();
+  const usuario = String(b.usuario || 'sistema').trim();
+
+  if (!/^\d+(\.\d+)?$/.test(tasa) || Number(tasa) <= 0 || Number(tasa) > 1e9) return { ok: false, msg: 'Tasa inválida: debe ser un número positivo.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(new Date(fecha + 'T12:00:00Z').getTime()) || new Date(fecha + 'T12:00:00Z').toISOString().slice(0, 10) !== fecha) return { ok: false, msg: 'Fecha de vigencia inválida (YYYY-MM-DD).' };
+  const limitePasado = fechaCaracas_(new Date(Date.now() - 7 * 864e5));
+  const limiteFuturo = fechaCaracas_(new Date(Date.now() + 10 * 864e5));
+  if (fecha < limitePasado || fecha > limiteFuturo) return { ok: false, msg: 'La fecha de vigencia está fuera del rango permitido (' + limitePasado + ' a ' + limiteFuturo + ').' };
+  if (TASAS_FUENTES.indexOf(fuente) < 0) return { ok: false, msg: 'Fuente no reconocida.' };
+  if (TASAS_ESTADOS.indexOf(estado) < 0) return { ok: false, msg: 'Estado no reconocido.' };
+  if (!consultado || isNaN(Date.parse(consultado))) return { ok: false, msg: 'Marca de tiempo de consulta inválida.' };
+
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const h = tasasHoja_();
+    const ultima = h.getLastRow();
+    let igual = false;
+    const filasReemplazar = [];
+    if (ultima >= 2) {
+      const values = h.getRange(2, 1, ultima - 1, TASAS_HEADERS.length).getValues();
+      for (let i = 0; i < values.length; i++) {
+        if (String(values[i][0]) !== fecha || String(values[i][4]) === 'reemplazada') continue;
+        if (String(values[i][1]) === tasa) { igual = true; break; }
+        filasReemplazar.push(i + 2); // fila física con tasa distinta para la misma fecha
+      }
+    }
+    if (igual) return { ok: true, escrito: false, motivo: 'La tasa de esa fecha ya está registrada sin cambios.' };
+    // Corrección del BCV para una fecha ya registrada: se conserva la fila
+    // anterior como auditoría ("reemplazada") y se añade la nueva.
+    filasReemplazar.forEach(function (fila) { h.getRange(fila, 5).setValue('reemplazada'); });
+    h.appendRow([fecha, "'" + tasa, fuente, consultado, estado, usuario]);
+    SpreadsheetApp.flush();
+    return { ok: true, escrito: true, fecha_vigencia: fecha, tasa: tasa, reemplazadas: filasReemplazar.length };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // BEGIN RF FEATURES
@@ -2731,145 +2900,3 @@ function admDinero(v) {
     return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 }
 // END SHARED ADM DOMAIN
-
-// ════════════════════════════════════════════════════════════
-// TASAS BCV — pestaña TASAS_BCV (Fase F1)
-// Persistencia de la tasa oficial: sobrevive a los arranques fríos
-// de Vercel y sirve de fuente única para congelar la tasa de cada
-// documento (Fase F4).
-//
-// Columnas: fecha_vigencia | tasa | fuente | consultado_en | estado | usuario
-//  · "tasa" se guarda como TEXTO para conservar todos los decimales que
-//    publica el BCV (sin redondeo del hoja de cálculo).
-//  · Una fila por fecha_vigencia; si el BCV corrige la tasa del día, la
-//    fila anterior queda con estado "reemplazada" (auditoría completa).
-//
-// CONFIGURACIÓN (una sola vez):
-//   1) Editor de Apps Script → Configuración del proyecto → Propiedades del
-//      script → añadir propiedad: TASA_PUT_KEY = (clave secreta que elijas)
-//   2) La misma clave se configura en Vercel como variable de entorno
-//      TASA_PUT_KEY (la usa el endpoint /api/bcv para escribir).
-//
-// Acciones nuevas expuestas en doPost:
-//   tasa_list → historial reciente + tasa activa (lectura pública)
-//   tasa_put  → escritura protegida por TASA_PUT_KEY (la llama el cron)
-// ════════════════════════════════════════════════════════════
-
-const HOJA_TASAS = 'TASAS_BCV';
-const TASAS_HEADERS = ['fecha_vigencia', 'tasa', 'fuente', 'consultado_en', 'estado', 'usuario'];
-const TASAS_FUENTES = ['bcv.org.ve', 'bcv.today'];
-const TASAS_ESTADOS = ['verificada', 'respaldo', 'reemplazada'];
-
-/** Fecha de hoy (o la dada) en zona horaria de Caracas, formato YYYY-MM-DD. */
-function fechaCaracas_(d) { return Utilities.formatDate(d || new Date(), 'America/Caracas', 'yyyy-MM-dd'); }
-
-/** Crea (una vez) o devuelve la pestaña TASAS_BCV con formato de texto en columnas clave. */
-function tasasHoja_() {
-  const libro = ss();
-  let h = libro.getSheetByName(HOJA_TASAS);
-  if (!h) {
-    h = libro.insertSheet(HOJA_TASAS);
-    h.appendRow(TASAS_HEADERS);
-    h.getRange(1, 1, 1, TASAS_HEADERS.length).setFontWeight('bold');
-    h.setFrozenRows(1);
-    h.getRange(2, 1, h.getMaxRows() - 1, 1).setNumberFormat('@'); // fecha_vigencia como texto
-    h.getRange(2, 2, h.getMaxRows() - 1, 1).setNumberFormat('@'); // tasa como texto (sin redondeo)
-    h.getRange(2, 4, h.getMaxRows() - 1, 1).setNumberFormat('@'); // consultado_en (ISO) como texto
-  }
-  return h;
-}
-
-/** Filas de TASAS_BCV normalizadas (todas como texto). */
-function tasasFilas_() {
-  const h = tasasHoja_();
-  const ultima = h.getLastRow();
-  if (ultima < 2) return [];
-  return h.getRange(2, 1, ultima - 1, TASAS_HEADERS.length).getValues()
-    .filter(function (r) { return String(r[0] || '').trim() !== ''; })
-    .map(function (r) {
-      return {
-        fecha_vigencia: String(r[0]),
-        tasa: String(r[1]),
-        fuente: String(r[2]),
-        consultado_en: String(r[3]),
-        estado: String(r[4]),
-        usuario: String(r[5])
-      };
-    });
-}
-
-/**
- * Última tasa vigente a "fecha" (tasa en efecto ese día, según el BCV).
- * La usan los documentos (F4): devuelve {tasa, fecha_vigencia, fuente} o null.
- */
-function tasasVigentes(fecha) {
-  const objetivo = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? String(fecha) : fechaCaracas_();
-  const candidatas = tasasFilas_().filter(function (f) {
-    return f.fecha_vigencia <= objetivo && f.estado !== 'reemplazada' && f.estado !== '';
-  });
-  if (!candidatas.length) return null;
-  candidatas.sort(function (a, b) {
-    return b.fecha_vigencia.localeCompare(a.fecha_vigencia) ||
-      String(b.consultado_en).localeCompare(String(a.consultado_en));
-  });
-  return { tasa: candidatas[0].tasa, fecha_vigencia: candidatas[0].fecha_vigencia, fuente: candidatas[0].fuente };
-}
-
-/** Acción tasa_list: historial reciente (máx. 60 filas) + tasa activa de hoy. Lectura pública. */
-function tasasList() {
-  return { ok: true, tasas: tasasFilas_().slice(-60), activa: tasasVigentes(fechaCaracas_()), hoy: fechaCaracas_() };
-}
-
-/**
- * Acción tasa_put: escritura protegida por TASA_PUT_KEY.
- * Valida tasa positiva y fecha real dentro de un rango razonable
- * (7 días al pasado, 10 al futuro por publicaciones adelantadas).
- * Escribe SOLO si la fecha es nueva o la tasa cambió (corrección del BCV).
- */
-function tasasPut(b) {
-  const claveConfig = PropertiesService.getScriptProperties().getProperty('TASA_PUT_KEY');
-  if (!claveConfig) return { ok: false, msg: 'Configura la propiedad TASA_PUT_KEY en el proyecto de Apps Script.' };
-  if (String((b && b.clave) || '') !== claveConfig) return { ok: false, msg: 'Clave de tasas no válida.' };
-
-  b = b || {};
-  const tasa = String(b.tasa == null ? '' : b.tasa).trim();
-  const fecha = String(b.fecha_vigencia == null ? '' : b.fecha_vigencia).trim();
-  const fuente = String(b.fuente || '').trim();
-  const estado = String(b.estado || '').trim();
-  const consultado = String(b.consultado_en || '').trim();
-  const usuario = String(b.usuario || 'sistema').trim();
-
-  if (!/^\d+(\.\d+)?$/.test(tasa) || Number(tasa) <= 0 || Number(tasa) > 1e9) return { ok: false, msg: 'Tasa inválida: debe ser un número positivo.' };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(new Date(fecha + 'T12:00:00Z').getTime()) || new Date(fecha + 'T12:00:00Z').toISOString().slice(0, 10) !== fecha) return { ok: false, msg: 'Fecha de vigencia inválida (YYYY-MM-DD).' };
-  const limitePasado = fechaCaracas_(new Date(Date.now() - 7 * 864e5));
-  const limiteFuturo = fechaCaracas_(new Date(Date.now() + 10 * 864e5));
-  if (fecha < limitePasado || fecha > limiteFuturo) return { ok: false, msg: 'La fecha de vigencia está fuera del rango permitido (' + limitePasado + ' a ' + limiteFuturo + ').' };
-  if (TASAS_FUENTES.indexOf(fuente) < 0) return { ok: false, msg: 'Fuente no reconocida.' };
-  if (TASAS_ESTADOS.indexOf(estado) < 0) return { ok: false, msg: 'Estado no reconocido.' };
-  if (!consultado || isNaN(Date.parse(consultado))) return { ok: false, msg: 'Marca de tiempo de consulta inválida.' };
-
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    const h = tasasHoja_();
-    const ultima = h.getLastRow();
-    let igual = false;
-    const filasReemplazar = [];
-    if (ultima >= 2) {
-      const values = h.getRange(2, 1, ultima - 1, TASAS_HEADERS.length).getValues();
-      for (let i = 0; i < values.length; i++) {
-        if (String(values[i][0]) !== fecha || String(values[i][4]) === 'reemplazada') continue;
-        if (String(values[i][1]) === tasa) { igual = true; break; }
-        filasReemplazar.push(i + 2); // fila física con tasa distinta para la misma fecha
-      }
-    }
-    if (igual) return { ok: true, escrito: false, motivo: 'La tasa de esa fecha ya está registrada sin cambios.' };
-    // Corrección del BCV para una fecha ya registrada: se conserva la fila
-    // anterior como auditoría ("reemplazada") y se añade la nueva.
-    filasReemplazar.forEach(function (fila) { h.getRange(fila, 5).setValue('reemplazada'); });
-    h.appendRow([fecha, "'" + tasa, fuente, consultado, estado, usuario]);
-    SpreadsheetApp.flush();
-    return { ok: true, escrito: true, fecha_vigencia: fecha, tasa: tasa, reemplazadas: filasReemplazar.length };
-  } finally {
-    lock.releaseLock();
-  }
-}
