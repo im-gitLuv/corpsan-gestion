@@ -208,11 +208,11 @@ const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "s
 
 export function mesNombre(periodo: string): string {
   const m = Number(String(periodo).slice(5, 7));
-  return MESES - 1] || "";
+  return MESES\u005Bm - 1] || "";
 }
 export function mesCorto(periodo: string): string {
   const m = Number(String(periodo).slice(5, 7));
-  return MESES_CORTOS - 1] || "";
+  return MESES_CORTOS\u005Bm - 1] || "";
 }
 export function anioDe(periodo: string): string {
   return String(periodo).slice(0, 4);
