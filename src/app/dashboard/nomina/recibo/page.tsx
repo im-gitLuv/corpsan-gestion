@@ -8,10 +8,11 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiPost, isConfigured } from "@/lib/api";
+import { useData } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import {
   calcNomina, anticipoSemanas, fmtBs, fmtPct, fmtCedula, fmtFechaRecibo, rangoPeriodo, mesNombre,
-  type Pago,
+  fechaIngresoIVSS, type Pago,
 } from "@/lib/nomina";
 
 export default function ReciboPage() {
@@ -24,6 +25,7 @@ export default function ReciboPage() {
 
 function Recibo() {
   const {user}=useAuth();
+  const {activos,inactivos,conn}=useData();
   const router = useRouter();
   const params = useSearchParams();
   const periodo = params.get("periodo") || "";
@@ -52,8 +54,11 @@ function Recibo() {
     })();
   }, [periodo, cedula, user?.token]);
 
+  const trabajador=[...activos,...inactivos].find(p=>String(p.cedula).replace(/\D/g,"")===cedula.replace(/\D/g,""));
+  const fechaIngreso=fechaIngresoIVSS(trabajador);
+
   if (error) return <p className="empty">{error}</p>;
-  if (!pago) return <p className="empty">Cargando recibo…</p>;
+  if (!pago || conn === "cargando") return <p className="empty">Cargando recibo…</p>;
   const faltantes = Array.isArray(pago.FaltantesTalentoHumano) ? pago.FaltantesTalentoHumano : [
     !pago.Banco && "banco", !pago.Cuenta && "número de cuenta",
   ].filter(Boolean);
@@ -67,8 +72,9 @@ function Recibo() {
       {faltantes.length > 0 && <p className="no-print" role="alert" style={{ color: "var(--danger)", fontWeight: 700 }}>
         Antes de imprimir, completa en Talento Humano: {faltantes.join(", ")}.
       </p>}
-      {pago.Origen === "Historico Excel" && <p className="no-print tiny">Reproducción de valores originales. Fuente: {pago.Fuente}. Estado: {pago.Estado}. {pago.Observaciones}</p>}
-      <ReciboHoja pago={pago} />
+      {pago.Origen === "Historico Excel" && <p className="no-print tiny">Importes originales; fecha de ingreso según Talento Humano. Fuente: {pago.Fuente}. Estado: {pago.Estado}. {pago.Observaciones}</p>}
+      {!fechaIngreso && <p className="no-print" role="alert">Completa la fecha de ingreso del trabajador en Talento Humano antes de imprimir.</p>}
+      <ReciboHoja pago={pago} fechaIngreso={fechaIngreso} />
     </div>
   );
 }
@@ -83,7 +89,7 @@ function detalleSemanas(pago: Pago): string {
     .join(" · ");
 }
 
-function ReciboHoja({ pago }: { pago: Pago }) {
+function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }) {
   const c = calcNomina(pago);
   const rango = rangoPeriodo(String(pago.Periodo));
   const desde = pago.InicioPeriodo ? fmtFechaRecibo(pago.InicioPeriodo) : rango[0];
@@ -152,7 +158,7 @@ function ReciboHoja({ pago }: { pago: Pago }) {
           </tr>
           <tr>
             <td>Cargo:</td><td>{datos.Cargo}</td>
-            <td>Fecha de Ingreso:</td><td>{fmtFechaRecibo(datos.FechaIngreso)}</td>
+            <td>Fecha de Ingreso:</td><td>{fmtFechaRecibo(fechaIngreso)}</td>
           </tr>
           <tr>
             <td>Salario Mensual (Bs.):</td><td>{fmtBs(original?.salarioMensualBs ?? c.sueldo * tasa)}</td>

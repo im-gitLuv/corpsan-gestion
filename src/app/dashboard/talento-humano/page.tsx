@@ -130,7 +130,7 @@ export default function TalentoHumano() {
                   <td>{r.cargoLaboral ?? ""}</td>
                   <td className="col-sec">{r.telefono ?? ""}</td>
                   <td className="col-sec">{r.tipoNomina ?? ""}</td>
-                  <td className="col-sec">{fmtFecha(r.ingresoReal)}</td>
+                  <td className="col-sec">{fmtFecha(r.ingresoIVSS)}</td>
                   {hoja === "inactivos" && <td className="col-sec">{fmtFecha(r.fechaCese)}</td>}
                   <td>{<CurrencyValue amount={r.sueldoMensual} currency="USD">{fmtUsd(r.sueldoMensual)}</CurrencyValue>}</td>
                   <td>

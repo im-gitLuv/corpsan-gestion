@@ -1,0 +1,23 @@
+const fs=require('fs'),vm=require('vm'),ts=require('typescript'),assert=require('assert/strict');
+const front={exports:{},require,Date,Intl,Math,Number,Object,Map,Set};vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/nomina.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,front);
+const n=front.exports;
+assert.equal(n.fechaIngresoIVSS({ingresoReal:'2003-05-10',ingresoIVSS:'2026-04-01'}),'2026-04-01');
+assert.equal(n.fechaIngresoIVSS({ingresoReal:'2003-05-10'}),'');
+assert.equal(n.fechaIngresoIVSS({ingresoIVSS:'2026-02-31'}),'');
+const headers=['ID','Periodo','Cedula','Nombre','FechaIngreso','CalculoHistorico','Origen','NetoBs','NetoUSD'];
+const snapshot={netoBs:99.23,netoUsd:5,datosTrabajador:{FechaIngreso:'2003-05-10',Nombre:'Persona'}};
+const original=JSON.stringify(snapshot),tables=new Map();
+function sheet(rows){const h={rows,setFrozenRows(){},getDataRange:()=>({getValues:()=>rows.map(r=>[...r])}),appendRow:r=>rows.push([...r]),getRange(row,col){const range={getFormula:()=>'',setValue(v){rows[row-1][col-1]=v;return range;},setNumberFormat:()=>range};return range;}};return h;}
+const payments=sheet([headers,['1','2026-01','123','Persona','2003-05-10',original,'Historico Excel',99.23,5],['2','2026-02','124','Sin fecha','2022-01-01',original,'Historico Excel',10,1],['3','2026-03','125','Sin ficha','2022-01-01',original,'Historico Excel',11,2],['4','2026-04','123','Inválido','2003-05-10','{','Historico Excel',12,3]]);
+tables.set('PAGOS',payments);
+const ctx={Date,Math,Number,Object,Array,Set,JSON,console:{log(){}},valor:v=>v,ss:()=>({getSheetByName:n=>tables.get(n),insertSheet:n=>{const h=sheet([]);tables.set(n,h);return h;}}),listar:hoja=>({data:hoja==='activos'?[{cedula:'123',nombre:'Persona',ingresoIVSS:'2026-04-01'},{cedula:'124',nombre:'Sin fecha',ingresoReal:'2022-01-01'}]:[]}),LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},SpreadsheetApp:{flush(){}}};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('apps-script/AuditIVSS.gs','utf8'),ctx);
+const before=JSON.stringify(payments.rows),preview=ctx.auditarFechasIngresoIVSS();
+assert.equal(preview.revisados,4);assert.equal(preview.discrepancias,1);assert.equal(preview.pendientes,3);assert.equal(JSON.stringify(payments.rows),before);assert.equal(tables.size,1);
+const result=ctx.corregirFechasIngresoIVSS();assert.equal(result.corregidos,1);assert.equal(payments.rows[1][4],'2026-04-01');
+const corrected=JSON.parse(payments.rows[1][5]);assert.equal(corrected.datosTrabajador.FechaIngreso,'2026-04-01');corrected.datosTrabajador.FechaIngreso=snapshot.datosTrabajador.FechaIngreso;assert.equal(JSON.stringify(corrected),original);
+assert.equal(payments.rows[1][7],99.23);assert.equal(payments.rows[1][8],5);
+assert.equal(tables.get('PAGOS_AUDITORIA_FECHAS').rows[1][8],original);
+assert.equal(ctx.corregirFechasIngresoIVSS().corregidos,0);assert.equal(tables.get('PAGOS_AUDITORIA_FECHAS').rows.length,2);
+const audit=n.auditarFechasIngreso([{ID:'1',Cedula:'123',Periodo:'2026-01',FechaIngreso:'2003-05-10',CalculoHistorico:original,Origen:'Historico Excel'}],[{cedula:'123',ingresoIVSS:'2026-04-01'}]);assert.equal(audit[0].estado,'Por corregir');
+console.log('FECHAS PASS: IVSS exclusivo, auditoría previa, respaldo, corrección de históricos sin tocar importes, casos pendientes e idempotencia.');

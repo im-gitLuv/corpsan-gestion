@@ -16,6 +16,7 @@ import { useToast } from "@/components/Toaster";
 import { MonthPicker } from "@/components/MonthPicker";
 import NumberInput from "@/components/NumberInput";
 import { PayrollDistributionCards, PercentageBar } from "@/components/PayrollDistribution";
+import PayrollDatesAudit from "@/components/PayrollDatesAudit";
 import NominaSkeleton from "@/components/NominaSkeleton";
 import SlideTabs from "@/components/SlideTabs";
 import Desplegable from "@/components/Desplegable";
@@ -27,7 +28,7 @@ import type { Empleado } from "@/lib/types";
 import {
   calcNomina, DISTRIBUCION_NOMINA, PAGOS_DEFAULTS, anticipoSemanas, distribucionDesde,
   fmtBs, fmtPct, mesNombre, r2, totalAnticipos,
-  validarDistribucion, type Pago,
+  validarDistribucion, fechaIngresoIVSS, type Pago,
 } from "@/lib/nomina";
 
 
@@ -127,7 +128,7 @@ export default function Nomina() {
           const base = {
             ...PAGOS_DEFAULTS,
             ID: id, Periodo: periodo, Cedula: String(a.cedula), Nombre: a.nombre,
-            Cargo: a.cargoLaboral || "", FechaIngreso: a.ingresoIVSS || a.ingresoReal || "", Banco: a.banco || "",
+            Cargo: a.cargoLaboral || "", FechaIngreso: fechaIngresoIVSS(a), Banco: a.banco || "",
             Cuenta: a.nCuenta || "", Estado: "Calculado", TasaBCV: Number(tasa),
             ...distribucionDesde(a), DistribucionVersion: 3,
             SalarioIntegralUSD: remuneracionRegistrada(a),
@@ -244,6 +245,7 @@ export default function Nomina() {
       {/* Recarga con datos ya presentes: aviso no bloqueante mientras llegan los pagos */}
       {cargando && <div className="nom-refresh" role="status"><span className="nom-refresh-bar" /><span>Actualizando pagos…</span></div>}
 
+      <PayrollDatesAudit pagos={pagos} personas={[...activos, ...inactivos]} />
       {/* ── Cerrar mes ── */}
       <div className="panel">
         <h3>Cerrar {mesNombre(periodo)} de {periodo.slice(0, 4)}</h3>
@@ -643,8 +645,8 @@ function PagoModal({ pago, trabajadores, onGuardar, onCerrar }: {
   function elegirTrabajador(cedula: string) {
     const a = trabajadores.find((p) => cedulaKey(p.cedula) === cedulaKey(cedula));
     setForm((f) => ({ ...f, Cedula: cedula, Nombre: a?.nombre || "", Cargo: a?.cargoLaboral || "",
-      // Fecha de ingreso del recibo: fecha IVSS del expediente, con respaldo en la fecha real.
-      FechaIngreso: a?.ingresoIVSS || a?.ingresoReal || "", Banco: a?.banco || "", Cuenta: a?.nCuenta || "",
+      // Fecha de ingreso del recibo: exclusivamente la fecha IVSS del expediente.
+      FechaIngreso: fechaIngresoIVSS(a), Banco: a?.banco || "", Cuenta: a?.nCuenta || "",
       ...distribucionDesde(a || {}), DistribucionVersion: 3,
       SalarioIntegralUSD: remuneracionRegistrada(a) }));
   }

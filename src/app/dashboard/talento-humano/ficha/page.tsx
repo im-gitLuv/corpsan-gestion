@@ -9,7 +9,7 @@
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useData } from "@/lib/store";
-import { DISTRIBUCION_NOMINA, distribucionDesde, fmtPct } from "@/lib/nomina";
+import { DISTRIBUCION_NOMINA, distribucionDesde, fmtPct, fechaIngresoIVSS } from "@/lib/nomina";
 import { docsCompletos } from "@/lib/columns";
 import type { Empleado } from "@/lib/types";
 
@@ -118,8 +118,8 @@ function Ficha() {
               {fila("Tipo de Nómina", persona.tipoNomina)}
             </tr>
             <tr>
-              {fila("Fecha de Ingreso (Real)", fecha(persona.ingresoReal))}
-              {fila("Fecha de Ingreso (IVSS)", fecha(persona.ingresoIVSS))}
+              {fila("Fecha de ingreso", fecha(fechaIngresoIVSS(persona)))}
+              <td className="fch-label"></td><td className="fch-val"></td>
             </tr>
             <tr>
               {fila("Estado", persona.estado)}

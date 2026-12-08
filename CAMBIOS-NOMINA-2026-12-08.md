@@ -15,3 +15,11 @@ Actualizar apps-script/Code.gs en Google Apps Script y publicar una nueva versi�
 ## Comprobaciones
 
 npm test verifica 500 movimientos de distribución, cada concepto al 100 %, total constante, paridad de importes entre frontend/backend, compatibilidad de pagos anteriores, tarjetas sin controles, barras habilitadas y prioridad/persistencia del cargo laboral.
+
+## Fecha de ingreso exclusiva
+
+Las fichas impresas muestran una sola «Fecha de ingreso», tomada exclusivamente de ingresoIVSS. La fecha real permanece en el expediente como referencia administrativa y no se utiliza como sustituto cuando falta la del IVSS. Los nuevos pagos y recibos impresos siguen el mismo criterio, incluidos los importados.
+
+AuditIVSS.gs permite ejecutar auditarFechasIngresoIVSS (solo lectura), corregirFechasIngresoIVSS (corrige únicamente FechaIngreso y la fecha en datosTrabajador del snapshot), resumirFechasIngresoIVSS y generarInformeFechasIngresoIVSS. Se conservan los valores anteriores en PAGOS_AUDITORIA_FECHAS antes de modificar las fechas; los importes no se recalculan. Si falta el expediente, la fecha IVSS o el detalle histórico es inválido, el pago queda pendiente. La corrección es idempotente.
+
+La auditoría visual en Nómina compara todos los pagos cargados con Talento Humano y muestra los pendientes de datos. El informe persistente se guarda en PAGOS_REVISION_FECHAS.

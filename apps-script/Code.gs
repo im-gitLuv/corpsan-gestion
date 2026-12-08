@@ -1287,13 +1287,16 @@ function pagosList(periodo) {
   const personas={};
   listar('activos').data.concat(listar('inactivos').data).forEach(function(p){personas[cedulaCanon(p.cedula)]=p;});
   data.forEach(function(p){
-    if(p.Origen==='Historico Excel')return;
+    const historico=p.Origen==='Historico Excel';
     const persona=personas[cedulaCanon(p.Cedula)];
     const faltantes=[];
     if(!persona){p.FaltantesTalentoHumano=['vínculo con el expediente'];return;}
+    p.FechaIngreso=persona.ingresoIVSS||'';
+    if(!p.FechaIngreso)faltantes.push('fecha de ingreso');
+    if(historico){p.FaltantesTalentoHumano=faltantes;return;}
     p.Nombre=persona.nombre||'';p.Cargo=persona.cargoLaboral||'';
-    // Fecha de ingreso para recibos y anticipos: primero la fecha IVSS (Talento Humano), con respaldo en la real.
-    p.FechaIngreso=persona.ingresoIVSS||persona.ingresoReal||'';p.Banco=persona.banco||'';p.Cuenta=persona.nCuenta||'';
+    // Fecha de ingreso para recibos y anticipos: exclusivamente la fecha IVSS de Talento Humano.
+    p.Banco=persona.banco||'';p.Cuenta=persona.nCuenta||'';
     p.SalarioSemanalFuente=persona.salarioSemanal||'';p.SueldoMensualFuente=persona.sueldoMensual||'';
     if(!p.Banco)faltantes.push('banco');if(!p.Cuenta)faltantes.push('número de cuenta');
     if(!remuneracionRegistrada(persona))faltantes.push('remuneración total');
@@ -1318,8 +1321,8 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
       const persona = personas.find(function (p) { return cedulaCanon(p.cedula) === cedulaCanon(datos.Cedula); });
       if (!persona) return { ok: false, msg: 'El trabajador no existe en Talento Humano' };
       datos.Nombre=persona.nombre||'';datos.Cargo=persona.cargoLaboral||'';
-      // Fecha de ingreso del recibo: fecha IVSS de Talento Humano, con respaldo en la fecha real.
-      datos.FechaIngreso=persona.ingresoIVSS||persona.ingresoReal||'';datos.Banco=persona.banco||'';datos.Cuenta=persona.nCuenta||'';
+      // Fecha de ingreso del recibo: exclusivamente la fecha IVSS de Talento Humano.
+      datos.FechaIngreso=persona.ingresoIVSS||'';datos.Banco=persona.banco||'';datos.Cuenta=persona.nCuenta||'';
       datos.SalarioIntegralUSD=remuneracionRegistrada(persona);
       NOMINA_PROFILE_KEYS.forEach(function(k){datos[k]=Number(persona[k]);});
       datos.DistribucionVersion=3;
@@ -1393,21 +1396,15 @@ function pagosSave(datos, lockAdquirido, crearSolo) {
     const hoja = "'" + th.getName().replace(/'/g, "''") + "'!";
     const ced = letras(est.idxCedula);
     const destino = filaReal || ultima + 1;
-    const idxIVSS = est.mapa.indexOf('ingresoIVSS');
-    [['Nombre','nombre'],['Cargo','cargoLaboral'],['FechaIngreso','ingresoReal'],['Banco','banco'],['Cuenta','nCuenta']].forEach(function (par) {
+    [['Nombre','nombre'],['Cargo','cargoLaboral'],['FechaIngreso','ingresoIVSS'],['Banco','banco'],['Cuenta','nCuenta']].forEach(function (par) {
       const idx = est.mapa.indexOf(par[1]);
       if (idx < 0) { fila[PAGOS_HEADERS.indexOf(par[0])] = ''; return; }
       const col = letras(idx);
       const buscar = 'MATCH(VALUE($C' + destino + '),' + hoja + ced + ':' + ced + ',0)';
-      // FechaIngreso: prefiere la fecha IVSS del expediente; si está vacía o no existe la columna, usa la fecha real.
-      if (par[0] === 'FechaIngreso' && idxIVSS >= 0) {
-        const colIVSS = letras(idxIVSS);
-        const ivss = 'INDEX(' + hoja + colIVSS + ':' + colIVSS + ',' + buscar + ')';
-        const real = 'INDEX(' + hoja + col + ':' + col + ',' + buscar + ')';
-        fila[PAGOS_HEADERS.indexOf(par[0])] = '=IFERROR(IF(' + ivss + '<>"",' + ivss + ',' + real + '),"SIN VINCULO")';
-        return;
-      }
-      fila[PAGOS_HEADERS.indexOf(par[0])] = '=IFERROR(INDEX(' + hoja + col + ':' + col + ',' + buscar + '),"SIN VINCULO")';
+      const referencia='INDEX(' + hoja + col + ':' + col + ',' + buscar + ')';
+      fila[PAGOS_HEADERS.indexOf(par[0])] = par[0]==='FechaIngreso'
+        ? '=IFERROR(IF('+referencia+'<>"",'+referencia+',""),"")'
+        : '=IFERROR('+referencia+',"SIN VINCULO")';
     });
     if (filaReal) {
       h.getRange(filaReal, 1, 1, PAGOS_HEADERS.length).setValues([fila]);
@@ -1474,7 +1471,7 @@ function cerrarMes(periodo, tasa) {
         Cedula: cedula,
         Nombre: a.nombre || '',
         Cargo: a.cargoLaboral || '',
-        FechaIngreso: a.ingresoIVSS || a.ingresoReal || '',
+        FechaIngreso: a.ingresoIVSS || '',
         Banco: a.banco || '',
         Cuenta: a.nCuenta || '',
         Estado: 'Calculado',

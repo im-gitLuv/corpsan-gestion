@@ -270,3 +270,27 @@ export function porcentajeDesdeTexto(texto: string, altaPrecision = true): numbe
   const escala = altaPrecision ? 100 : 1;
   return Math.round(Math.max(0, Math.min(100, numero)) * escala) / escala / 100;
 }
+
+/** La fecha laboral visible procede exclusivamente del registro IVSS del expediente. */
+export function fechaIngresoIVSS(persona?: Record<string, any>): string {
+  const raw = String(persona?.ingresoIVSS ?? '').slice(0,10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return '';
+  const date = new Date(raw+'T12:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===raw ? raw : '';
+}
+export function auditarFechasIngreso(pagos: Pago[], personas: Record<string, any>[]) {
+  const key = (v: any) => String(v ?? '').replace(/\D/g,'');
+  const map = new Map(personas.map(p=>[key(p.cedula),p]));
+  return pagos.map(p=>{
+    const persona=map.get(key(p.Cedula));
+    const fechaIVSS=fechaIngresoIVSS(persona);
+    let fechaRecibo=String(p.FechaIngreso||'').slice(0,10), error='';
+    if(p.Origen==='Historico Excel') {
+      try { fechaRecibo=String(JSON.parse(String(p.CalculoHistorico)).datosTrabajador?.FechaIngreso||'').slice(0,10); }
+      catch { error='Detalle histórico inválido'; }
+    }
+    const fechaRegistro=String(p.FechaIngreso||'').slice(0,10);
+    return {id:p.ID,periodo:p.Periodo,cedula:p.Cedula,nombre:persona?.nombre||p.Nombre||p.Cedula,fechaRegistro,fechaRecibo,fechaIVSS,
+      estado: !persona?'Sin expediente':!fechaIVSS?'Falta fecha de ingreso':error||(fechaRegistro===fechaIVSS&&fechaRecibo===fechaIVSS?'Coincide':'Por corregir')};
+  });
+}
