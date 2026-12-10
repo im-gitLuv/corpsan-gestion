@@ -356,6 +356,7 @@ pre{background:var(--negro);color:#DCDCE2;border-radius:12px;padding:18px;overfl
 .rcb-tabla tr.r-total td{background:#d9d9d9;font-weight:bold;text-align:right}
 .rcb-tabla tr.r-total td:nth-child(2){text-align:center}
 .rcb-tabla tfoot .r-resumen td{border:2px solid #000;font-weight:bold;font-size:12.5px}
+.rcb-tabla tfoot .r-resumen td:nth-child(3){white-space:nowrap}
 .rcb-declaracion{font-size:11.5px;line-height:1.55;text-align:justify;margin:6px 0 22px}
 .rcb-firma{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:20px}
 .rcb-admin{border:1px solid #000;padding:12px;display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px}

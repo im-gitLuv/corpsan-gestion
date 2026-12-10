@@ -114,9 +114,10 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
       </tr>
     ));
 
-  const total = (nombre: string, valorBs: number) => (
+  // Cada bloque lleva su letra: el total a pagar se lee como A + B + C − D.
+  const total = (letra: string, nombre: string, valorBs: number) => (
     <tr className="r-total">
-      <td></td><td colSpan={2}>{nombre}</td>
+      <td className="r-center"><b>{letra}</b></td><td colSpan={2}>{nombre}</td>
       <td className="r-right">{fmtBs(valorBs)}</td><td></td>
     </tr>
   );
@@ -182,21 +183,22 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
           </tr>
         </thead>
         <tbody>
+          {/* La base/unidad es fija, como en el recibo de la empresa: los porcentajes quedan internos. */}
           {filas([
-            { cod: "001", nombre: "Sueldo Básico", base: fmtPct(pago.PctSueldo), usd: c.sueldo, obs: `${c.dias} DIAS` },
-            { cod: "002", nombre: "Prima por Disponibilidad", base: fmtPct(pago.PctDisp), usd: c.disp },
-            { cod: "003", nombre: "Prima por Responsabilidad", base: fmtPct(pago.PctResp), usd: c.resp },
-            { cod: "004", nombre: "Prima por Representación", base: fmtPct(pago.PctRepr), usd: c.repr },
-            { cod: "005", nombre: "Prima por Antigüedad Progresiva", base: fmtPct(pago.PctAntig), usd: c.antig },
+            { cod: "001", nombre: "Sueldo Básico", base: "Mensual", usd: c.sueldo, obs: `${c.dias} DIAS` },
+            { cod: "002", nombre: "Prima por Disponibilidad", base: "Fijo Mensual", usd: c.disp },
+            { cod: "003", nombre: "Prima por Responsabilidad", base: "Regular", usd: c.resp },
+            { cod: "004", nombre: "Prima por Representación", base: "Fijo Mensual", usd: c.repr },
+            { cod: "005", nombre: "Prima por Antigüedad Progresiva", base: "Regular", usd: c.antig },
           ])}
-          {total("TOTAL SALARIO NORMAL", c.totalA * tasa)}
+          {total("A", "TOTAL SALARIO NORMAL", c.totalA * tasa)}
 
           {filas(distribucionV2 ? [
-            { cod: "101", nombre: "Bono por Orden y Limpieza", base: fmtPct(pago.PctLimpieza), usd: salarioIntegral * (Number(pago.PctLimpieza) || 0) },
-            { cod: "102", nombre: "Bono por Puntualidad", base: fmtPct(pago.PctPuntual), usd: salarioIntegral * (Number(pago.PctPuntual) || 0) },
-            { cod: "103", nombre: "Bono por Movilidad (Transporte)", base: fmtPct(pago.PctMovilidad), usd: salarioIntegral * (Number(pago.PctMovilidad) || 0) },
-            { cod: "104", nombre: "Bono por Coordinación", base: fmtPct(pago.PctCoordin), usd: salarioIntegral * (Number(pago.PctCoordin) || 0) },
-            ...(Number(pago.DistribucionVersion)>=3 ? [{cod:"105",nombre:"Bono por Productividad",base:fmtPct(pago.PctProductiv),usd:salarioIntegral*(Number(pago.PctProductiv)||0)}] : []),
+            { cod: "101", nombre: "Bono por Orden y Limpieza", base: "Según Tabla", usd: salarioIntegral * (Number(pago.PctLimpieza) || 0) },
+            { cod: "102", nombre: "Bono por Puntualidad", base: "Según Tabla", usd: salarioIntegral * (Number(pago.PctPuntual) || 0) },
+            { cod: "103", nombre: "Bono por Movilidad (Transporte)", base: "Según Tabla", usd: salarioIntegral * (Number(pago.PctMovilidad) || 0) },
+            { cod: "104", nombre: "Bono por Coordinación", base: "Según Tabla", usd: salarioIntegral * (Number(pago.PctCoordin) || 0) },
+            ...(Number(pago.DistribucionVersion)>=3 ? [{cod:"105",nombre:"Bono por Productividad",base:"Según Tabla",usd:salarioIntegral*(Number(pago.PctProductiv)||0)}] : []),
           ] : [
             { cod: "101", nombre: "Bono por Orden y Limpieza", base: "Según Tabla", usd: Number(pago.BonoLimpieza) || 0 },
             { cod: "102", nombre: "Bono por Puntualidad", base: "Según Tabla", usd: Number(pago.BonoPuntual) || 0 },
@@ -204,14 +206,14 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
             { cod: "104", nombre: "Bono por Coordinación", base: "Según Tabla", usd: Number(pago.BonoCoordin) || 0 },
             { cod: "105", nombre: "Bono por Productividad", base: "Según Tabla", usd: Number(pago.BonoProductiv) || 0 },
           ])}
-          {total("TOTAL BONIFICACIONES", c.totalB * tasa)}
+          {total("B", "TOTAL BONIFICACIONES", c.totalB * tasa)}
 
           {filas([
-            { cod: "111", nombre: "Cestaticket Socialista (Ley)", base: fmtPct(pago.PctCestaticket), usd: c.cesta },
+            { cod: "111", nombre: "Cestaticket Socialista (Ley)", base: "No Salarial", usd: c.cesta },
             { cod: "112", nombre: "Bonificación Especial Asistencial", base: "Clausula 105 LOTTT", usd: c.asistencial },
           ])}
           {filas([{cod:"113",nombre:"Comisiones",base:"Monto del pago",usd:Number(pago.ComisionesUSD)||0},{cod:"114",nombre:"Bono vacacional",base:"Monto del pago",usd:Number(pago.BonoVacacionalUSD)||0},{cod:"115",nombre:"Bonificación especial extraordinaria",base:"Monto del pago",usd:Number(pago.ExtraordinariaUSD)||0}])}
-          {total("TOTAL ASIGNACIONES NO SALARIALES", c.totalC * tasa)}
+          {total("C", "TOTAL ASIGNACIONES NO SALARIALES", c.totalC * tasa)}
 
           {deducciones.map((d) => (
             <tr key={d.cod}>
@@ -222,12 +224,12 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
               <td className="r-obs">{d.obs}</td>
             </tr>
           ))}
-          {total("TOTAL DEDUCCIONES", c.totalDeduccBs)}
+          {total("D", "TOTAL DEDUCCIONES", c.totalDeduccBs)}
         </tbody>
         <tfoot>
           <tr className="r-resumen">
             <td colSpan={2}>RESUMEN DE PAGO</td>
-            <td>TOTAL A PAGAR (A + B - C)</td>
+            <td>TOTAL A PAGAR (A + B + C − D)</td>
             <td className="r-right"><b>{fmtBs(c.netoBs)}</b></td>
             <td></td>
           </tr>
