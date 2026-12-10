@@ -10,8 +10,9 @@ import { CurrencyValue } from "@/components/CurrencyTools";
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Ic, Icons } from "@/components/icons";
+import Paginacion, { usePaginacion } from "@/components/Paginacion";
 import { useToast } from "@/components/Toaster";
-import { ADM_COLECCIONES, ADM_RETENCION_RECIBO, admDinero, type AdmCampo, type AdmRow } from "@/lib/adm";
+import { ADM_COLECCIONES, ADM_RETENCION_RECIBO, admDinero, admImporte, admMoneda, admR4, type AdmCampo, type AdmRow } from "@/lib/adm";
 import { admEtiqueta, type AdmApi } from "@/lib/adm-store";
 import NumberInput from "@/components/NumberInput";
 
@@ -39,16 +40,30 @@ interface Props {
   senalAbrir?: number;
   /** Valores iniciales para el próximo registro nuevo (p. ej. datos del personal de TH). */
   prefill?: AdmRow | null;
+  /** Filtro aplicado antes de la búsqueda (año, estatus… lo define la página). */
+  filtro?: (fila: AdmRow) => boolean;
+  /** Identifica al filtro vigente: al cambiar, la tabla vuelve a su primera página. */
+  claveFiltro?: string;
+  /** Orden propio de la colección; por defecto, el campo `orden` del esquema, descendente. */
+  ordenar?: (a: AdmRow, b: AdmRow) => number;
+  /** Clase adicional de cada fila (p. ej. atenuar las anuladas). */
+  filaClase?: (fila: AdmRow) => string;
+  /** Botón «Ver» con todos los campos del registro. */
+  ficha?: boolean;
+  /** Equivalencia en bolívares bajo cada importe de la tabla; en registros largos va solo en el tooltip. */
+  equivalencias?: boolean;
 }
 
 export default function AdmModule({
   api, coleccion, titulo, descripcion, textoNuevo, busqueda, bancos,
   columnasExtra = [], celda, accionesExtra, panelSuperior, accionesEncabezado, senalAbrir, prefill,
+  filtro, claveFiltro, ordenar, filaClase, ficha, equivalencias = true,
 }: Props) {
   const def = ADM_COLECCIONES[coleccion];
   const { toast } = useToast();
   const [q, setQ] = useState("");
   const [modal, setModal] = useState<{ abierto: boolean; fila: AdmRow | null }>({ abierto: false, fila: null });
+  const [ver, setVer] = useState<AdmRow | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   // Un módulo externo (p. ej. «Cargar personal» de Talento Humano) puede pedir abrir el formulario.
@@ -57,17 +72,22 @@ export default function AdmModule({
   }, [senalAbrir]);
 
   const filas = useMemo(() => {
-    const orden = def.orden || "Fecha";
-    return (api.datos[coleccion] || [])
-      .slice()
-      .sort((a, b) => String(b[orden] ?? b.ID ?? "").localeCompare(String(a[orden] ?? a.ID ?? "")));
-  }, [api.datos, coleccion, def]);
+    const base = (api.datos[coleccion] || []).slice();
+    if (ordenar) base.sort(ordenar);
+    else {
+      const orden = def.orden || "Fecha";
+      base.sort((a, b) => String(b[orden] ?? b.ID ?? "").localeCompare(String(a[orden] ?? a.ID ?? "")));
+    }
+    return base;
+  }, [api.datos, coleccion, def, ordenar]);
 
   const filtradas = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return filas;
-    return filas.filter((f) => Object.values(f).some((v) => String(v ?? "").toLowerCase().includes(s)));
-  }, [filas, q]);
+    // La búsqueda no considera la fila de la hoja ni la fecha de actualización.
+    return filas.filter((f) => (!filtro || filtro(f)) && (!s || Object.entries(f).some(([k, v]) =>
+      !k.startsWith("_") && k !== "Actualizado" && String(v ?? "").toLowerCase().includes(s))));
+  }, [filas, q, filtro]);
+  const pager = usePaginacion(filtradas, `${claveFiltro || ""}|${q.trim().toLowerCase()}`);
 
   const visibles = def.campos.filter((c) => c.tabla && !c.oculto);
   const totalCeldas = visibles.length + columnasExtra.length + 1;
@@ -123,7 +143,7 @@ export default function AdmModule({
         <table className="tbl">
           <thead>
             <tr>
-              {visibles.map((c) => <th key={c.key}>{c.label}</th>)}
+              {visibles.map((c) => <th key={c.key} className={c.secundaria ? "col-sec" : undefined}>{c.label}</th>)}
               {columnasExtra.map((c) => <th key={c.key}>{c.label}</th>)}
               <th className="col-acc"></th>
             </tr>
@@ -133,13 +153,14 @@ export default function AdmModule({
             {api.listo && filtradas.length === 0 && (
               <tr><td colSpan={totalCeldas} className="empty">Sin registros para mostrar</td></tr>
             )}
-            {api.listo && filtradas.map((f) => (
-              <tr key={String(f.ID ?? f._fila ?? Math.random())}>
-                {visibles.map((c) => <td key={c.key}>{(celda ? celda(c.key, f) : undefined) ?? celdaPorDefecto(c, f)}</td>)}
+            {api.listo && pager.visibles.map((f) => (
+              <tr key={String(f.ID ?? f._fila ?? Math.random())} className={filaClase?.(f)}>
+                {visibles.map((c) => <td key={c.key} className={c.secundaria ? "col-sec" : undefined}>{(celda ? celda(c.key, f) : undefined) ?? admCelda(c, f, !equivalencias)}</td>)}
                 {columnasExtra.map((c) => <td key={c.key}>{c.render(f)}</td>)}
                 <td className="col-acc">
                   <div className="acc">
                     {accionesExtra && accionesExtra(f)}
+                    {ficha && <button className="mini" title="Ver todos los datos" onClick={() => setVer(f)}><Ic d={Icons.eye} /></button>}
                     <button className="mini" title="Editar" onClick={() => setModal({ abierto: true, fila: f })}><Ic d={Icons.edit} /></button>
                     <button className="mini danger" title="Eliminar" onClick={() => pedirEliminar(f)}><Ic d={Icons.trash} /></button>
                   </div>
@@ -149,6 +170,7 @@ export default function AdmModule({
           </tbody>
         </table>
       </div>
+      <Paginacion pagina={pager.pagina} paginas={pager.paginas} total={filtradas.length} onIr={pager.ir} />
 
       <AdmForm
         abierto={modal.abierto}
@@ -161,11 +183,30 @@ export default function AdmModule({
         onCerrar={() => setModal({ abierto: false, fila: null })}
         onEnviar={(data) => enviar(data, modal.fila)}
       />
+      {ver && (
+        <AdmFicha
+          coleccion={coleccion}
+          fila={ver}
+          onCerrar={() => setVer(null)}
+          onEditar={() => { setModal({ abierto: true, fila: ver }); setVer(null); }}
+        />
+      )}
     </section>
   );
 }
 
-function celdaPorDefecto(c: AdmCampo, f: AdmRow): ReactNode {
+const ES_DINERO = ["Monto", "Total", "Base", "Prima", "Saldo", "Neto", "Retencion", "PorCobrar", "MontoCobrado", "Anticipos", "Cobrado", "MontoAsegurado", "MontoDeclarado"];
+const esFecha = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ""));
+const fechaLarga = (v: unknown) => new Date(`${String(v)}T12:00:00Z`).toLocaleDateString("es-VE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const esDinero = (c: AdmCampo) => ES_DINERO.includes(c.key) || c.key === "IVA";
+/** Dos decimales, salvo el IVA y los importes que se guardan con cuatro. */
+const textoDinero = (c: AdmCampo, n: number) => (c.decimales || c.key === "IVA" ? admImporte(n) : admDinero(n));
+/** Moneda del importe para su equivalencia: una factura sin moneda indicada está en dólares. */
+const monedaImporte = (c: AdmCampo, f: AdmRow): "USD" | "VES" => (admMoneda(f, c.decimales ? "FACTURAS" : undefined) === "USD" ? "USD" : "VES");
+
+/** Contenido de una celda según el tipo del campo; la página puede sustituirlo con `celda`.
+ *  `compacto` deja la equivalencia en bolívares como tooltip, sin una segunda línea por celda. */
+export function admCelda(c: AdmCampo, f: AdmRow, compacto = false): ReactNode {
   const v = f[c.key];
   if (c.key === "PctRetencion") {
     const n = Number(v);
@@ -175,11 +216,68 @@ function celdaPorDefecto(c: AdmCampo, f: AdmRow): ReactNode {
   if (c.tipo === "numero") {
     const n = Number(v);
     if (!Number.isFinite(n) || n === 0) return "—";
-    const dinero = ["Monto", "Total", "Base", "Prima", "Saldo", "Neto", "Retencion", "PorCobrar", "MontoCobrado", "Anticipos", "Cobrado", "MontoAsegurado", "MontoDeclarado"].includes(c.key);
-    return dinero ? <CurrencyValue amount={n} currency={f.Moneda === "USD" ? "USD" : "VES"}>{admDinero(n)}</CurrencyValue> : String(n);
+    return esDinero(c) ? <CurrencyValue amount={n} currency={monedaImporte(c, f)} compact={compacto}>{textoDinero(c, n)}</CurrencyValue> : String(n);
   }
   const s = String(v ?? "");
   return s || "—";
+}
+
+/** Campos consecutivos agrupados por su sección: `[título, campos]`. */
+function agrupar(campos: AdmCampo[]): Array<[string, AdmCampo[]]> {
+  const grupos: Array<[string, AdmCampo[]]> = [];
+  campos.forEach((c) => {
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo && ultimo[0] === (c.seccion || "")) ultimo[1].push(c);
+    else grupos.push([c.seccion || "", [c]]);
+  });
+  return grupos;
+}
+
+// ─────────────────────────────────────────────
+// Ficha de solo lectura: todos los campos del registro, agrupados como el formulario.
+// ─────────────────────────────────────────────
+function AdmFicha({ coleccion, fila, onCerrar, onEditar }: {
+  coleccion: string; fila: AdmRow; onCerrar: () => void; onEditar: () => void;
+}) {
+  const def = ADM_COLECCIONES[coleccion];
+  // El título de la ficha es el primer campo visible que no sea una fecha.
+  const titulo = def.campos.find((c) => !c.oculto && !c.autogenerado && c.tabla && c.tipo !== "fecha")?.key
+    || def.campos.find((c) => !c.oculto && c.tabla)?.key || "ID";
+  const valor = (c: AdmCampo) => {
+    const v = fila[c.key];
+    if (esFecha(v)) return fechaLarga(v);
+    if (c.tipo === "numero") {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n === 0) return "—";
+      return esDinero(c) ? `${monedaImporte(c, fila) === "USD" ? "USD" : "Bs"} ${textoDinero(c, n)}` : String(n);
+    }
+    return String(v ?? "") || "—";
+  };
+  return (
+    <div className="overlay open" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
+      <div className="modal wide" role="dialog" aria-label={`Ficha de ${def.nombre}`}>
+        <button type="button" className="modal-close" aria-label="Cerrar" onClick={onCerrar}>×</button>
+        <h3>{def.nombre} · <b>{String(fila[titulo] ?? fila.ID ?? "")}</b></h3>
+        {agrupar(def.campos.filter((c) => !c.oculto)).map(([nombre, campos]) => (
+          <div className="form-section adm-ficha" key={nombre || "general"}>
+            {nombre && <h4>{nombre}</h4>}
+            <dl className="grid2">
+              {campos.filter((c) => c.key !== titulo).map((c) => (
+                <div key={c.key} className={c.full || c.tipo === "textarea" ? "full" : undefined}>
+                  <dt>{c.label}</dt>
+                  <dd>{valor(c)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+        <div className="modal-actions">
+          <button type="button" className="btn sm ghost" onClick={onCerrar}>Cerrar</button>
+          <button type="button" className="btn sm" onClick={onEditar}>Editar</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ─────────────────────────────────────────────
@@ -214,7 +312,7 @@ function AdmForm({
     if (!fuente && coleccion === "RECIBOS") { init.Tipo = "Servicio"; init.PctRetencion = ADM_RETENCION_RECIBO.Servicio; init.Estado = "Emitido"; }
     if (!fila && coleccion === "COMPRAS") { init.Tipo = "Compra"; init.Documento = "Factura"; init.FormaPago = "Transferencia"; }
     if (!fila && coleccion === "COTIZACIONES") { init.Moneda = "USD"; init.Estatus = "En elaboración"; }
-    if (!fila && coleccion === "FACTURAS") { init.Cobrada = "NO"; }
+    if (!fila && coleccion === "FACTURAS") { init.Cobrada = "NO"; init.Estatus = "POR CONTABILIZAR"; init.Moneda = "USD"; }
     if (!fila && coleccion === "ORDENES") { init.Estatus = "Programada"; }
     if (!fila && coleccion === "COMUNICACIONES") { init.Direccion = "I"; init.Departamento = "AD"; init.Estado = "En trámite"; }
     if (!fila && coleccion === "REQUISICIONES") { init.Modelo = "Genérica"; init.Estatus = "Pendiente"; init.Prioridad = "Normal"; init.Departamento = "AD"; }
@@ -231,6 +329,17 @@ function AdmForm({
       const next = { ...f, [k]: v } as AdmRow;
       // Al cambiar el tipo de recibo se sugiere su retención (2 % / 1 %).
       if (k === "Tipo" && coleccion === "RECIBOS" && !fila) next.PctRetencion = ADM_RETENCION_RECIBO[String(v)] ?? f.PctRetencion;
+      // En una factura, «Cobrada» sigue al estatus: PAGADA se cobra por su total. Mientras el
+      // monto no se escriba a mano, sigue a base + IVA aunque se escriban después del estatus.
+      if (coleccion === "FACTURAS") {
+        if (k === "Estatus") next.Cobrada = v === "PAGADA" ? "SI" : "NO";
+        const auto = k === "Estatus" ? v === "PAGADA" && !Number(f.MontoCobrado) : k === "MontoCobrado" ? false : Boolean(f._cobroAuto);
+        next._cobroAuto = auto;
+        if (auto && ["Estatus", "Base", "IVA"].includes(k)) {
+          const total = admR4((Number(next.Base) || 0) + (Number(next.IVA) || 0));
+          next.MontoCobrado = total ? String(total) : "";
+        }
+      }
       return next;
     });
   };
@@ -242,11 +351,14 @@ function AdmForm({
       <form className="modal wide" onSubmit={(e) => { e.preventDefault(); enviarForm(); }}>
         <button type="button" className="modal-close" aria-label="Cerrar" onClick={onCerrar}>×</button>
         <h3>{fila ? "Editar" : "Nuevo"} · {def.nombre}</h3>
-        <div className="form-section">
-          <div className="grid2">
-            {campos.map((c) => renderCampo(c))}
+        {agrupar(campos).map(([nombre, grupo]) => (
+          <div className="form-section" key={nombre || "general"}>
+            {nombre && <h4>{nombre}</h4>}
+            <div className="grid2">
+              {grupo.map((c) => renderCampo(c))}
+            </div>
           </div>
-        </div>
+        ))}
         {error && <p className="adm-form-error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="btn sm ghost" onClick={onCerrar}>Cancelar</button>
@@ -333,8 +445,8 @@ function AdmForm({
     // Totales y netos en vivo mientras se escribe el formulario.
     const numero = (k: string) => Number(form[k] === "" || form[k] === undefined ? 0 : form[k]) || 0;
     if (coleccion === "COMPRAS" && key === "Total") return admDinero(numero("Base") + numero("IVA"));
-    if (coleccion === "FACTURAS" && key === "Total") return admDinero(numero("Base") + numero("IVA"));
-    if (coleccion === "FACTURAS" && key === "Saldo") return admDinero(numero("Base") + numero("IVA") - numero("MontoCobrado"));
+    if (coleccion === "FACTURAS" && key === "Total") return admImporte(admR4(numero("Base") + numero("IVA")));
+    if (coleccion === "FACTURAS" && key === "Saldo") return admImporte(admR4(numero("Base") + numero("IVA") - numero("MontoCobrado")));
     if (coleccion === "RECIBOS" && key === "Retencion") return admDinero(numero("Monto") * numero("PctRetencion"));
     if (coleccion === "RECIBOS" && key === "Neto") return admDinero(numero("Monto") * (1 - numero("PctRetencion")));
     if (coleccion === "ORDENES" && key === "PorCobrar") return admDinero(numero("Monto") - numero("Cobrado"));

@@ -66,6 +66,60 @@
 .adm-texto-accion{background:none;border:none;color:#1c5290;font:700 13px 'Barlow',sans-serif;cursor:pointer;padding:0}
 .adm-texto-accion:hover{text-decoration:underline}
 
+/* Filtros por año, estatus y cliente */
+.adm-filtros{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px}
+.adm-filtros label,.adm-filtro{margin-bottom:0;min-width:170px}
+.adm-filtros .adm-contador{padding-bottom:13px}
+.adm-encabezado-acciones{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+
+/* Tarjetas de importes por moneda */
+.adm-modulo .cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1000px){.adm-modulo .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* En teléfonos las cifras largas no caben en dos columnas */
+@media (max-width:600px){.adm-modulo .cards{grid-template-columns:minmax(0,1fr)}.card-kpi strong{font-size:26px}}
+.card-kpi .adm-detalle{margin-top:4px;text-transform:none;letter-spacing:0;font-size:12.5px}
+.card-kpi .adm-otra-moneda{display:block;margin-top:2px;font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;color:#6d6d72}
+.card-kpi .currency-equivalent{text-transform:none;letter-spacing:0}
+
+/* Resumen por estatus y año (sub-totales sin IVA) */
+.adm-resumen{background:#fff;border:1px solid var(--gris-claro);border-radius:var(--r);padding:14px 18px;margin-bottom:16px;box-shadow:var(--sombra)}
+.adm-resumen>summary{cursor:pointer;font-weight:700;font-size:14.5px;color:var(--oscuro)}
+.adm-resumen .tbl-wrap{margin-top:12px;box-shadow:none}
+.adm-resumen-tabla{min-width:0}
+.adm-resumen-tabla th[scope=row]{background:none;border-bottom:1px solid #F1F1F3;text-transform:none;letter-spacing:0;font-size:13.5px;color:var(--oscuro);white-space:normal}
+.adm-resumen-tabla th:not(:first-child),.adm-resumen-tabla td{text-align:right}
+.adm-resumen-tabla td,.adm-resumen-tabla td .adm-texto-accion{font-variant-numeric:tabular-nums;font-size:14px}
+.adm-resumen-tabla th:last-child,.adm-resumen-tabla td:last-child{text-align:center}
+/* Los importes largos («25.299.774,36 + Bs 858.000,00») parten en dos líneas antes de forzar desplazamiento lateral */
+.adm-resumen-tabla th[scope=row]{white-space:nowrap}
+.adm-resumen-tabla td{white-space:normal;line-height:1.35;padding-top:10px;padding-bottom:10px}
+.adm-resumen-tabla th,.adm-resumen-tabla td{padding-left:10px;padding-right:10px}
+.adm-resumen-tramite th[scope=row]{white-space:normal}
+.adm-resumen-tramite td,.adm-resumen-tramite th[scope=row]{background:#FFFBEF}
+.adm-resumen-total td,.adm-resumen-total th[scope=row]{background:#FAFAFB;font-weight:800}
+
+/* Facturas anuladas: la fila se lee atenuada */
+.tbl tbody tr.adm-anulada td{color:#9a9a9e}
+/* Textos largos (concepto): se recortan con «…» y el completo va en el tooltip y la ficha */
+.adm-trunca{display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+
+/* Paginación de tablas largas */
+.adm-pager{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.adm-pager>div{display:flex;align-items:center;gap:10px}
+.adm-pager .mini{width:34px;font-size:20px;font-weight:700}
+
+/* Diálogo de importación en lote */
+.adm-import-archivo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.adm-import-vista{margin-top:12px;box-shadow:none}
+.adm-import-vista .tbl{min-width:0}
+.adm-errores{margin:0;padding-left:18px;font-size:13px}
+.adm-errores li{margin:2px 0}
+
+/* Ficha de solo lectura */
+.adm-ficha dl{gap:10px 16px}
+.adm-ficha dt{font-size:11.5px;letter-spacing:1px;text-transform:uppercase;color:#8a8a8e;font-weight:700}
+.adm-ficha dd{margin:2px 0 0;font-size:14.5px;color:var(--oscuro);white-space:pre-wrap;overflow-wrap:anywhere}
+
 @media (max-width:760px){
   .adm-alerta-fila{grid-template-columns:1fr auto}
   .adm-alerta-fila small{grid-column:1/-1}

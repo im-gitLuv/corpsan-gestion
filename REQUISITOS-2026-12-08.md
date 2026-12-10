@@ -13,11 +13,11 @@ de las cargas semanales y del cronograma de declaraciones. Pruebas reproducibles
 | 2 | Anticipos leen la fecha de ingreso | Hecho. La fecha de ingreso de recibos y anticipos toma primero la **fecha IVSS** de Talento Humano y usa la fecha real solo como respaldo, tanto al listar (`pagosList`), al guardar (`pagosSave`) como al cerrar el mes (`cerrarMes`). También en las fórmulas de vinculo con la hoja PAGOS y en el modal de nómina. |
 | 3 | Sistema congelado | Diagnóstico y mitigaciones más abajo: no es espacio ni volumen de datos, son recargas completas repetidas contra Apps Script. |
 | 4 | Recibos eventuales + PDF | Hecho. Cada recibo tiene el botón de documento que abre el recibo imprimible (marca, RIF J-31290505-0, retención ISLR, firmas) listo para «Imprimir / Guardar como PDF» del navegador. |
-| 5 | Importación masiva de facturas | Pendiente de la imagen 3 (formato de columnas del archivo del cliente). El importador del libro de compras ya admite CSV y pegado desde Excel, así que al llegar la imagen 3 se replica el mismo mecanismo. |
+| 5 | Importación masiva de facturas | Hecho el 10/12/2026, con la relación de facturas recibida. El registro guarda todos sus datos, editables; «Importar» lee un archivo CSV o columnas pegadas, no guarda nada si hay errores y no duplica lo ya registrado. Detalle y pasos de la carga: [REQUISITOS-2026-12-10.md](REQUISITOS-2026-12-10.md). |
 | 6 | Cargar personal desde HR | Hecho. Botón «Cargar personal» en Recibos: elige un trabajador activo de Talento Humano y abre el formulario con nombre, cédula y datos precargados. |
 | 7 | Datos de HR conectados con los demás módulos | Hecho. Talento Humano es la fuente única: nómina (recibos y anticipos), recibos eventuales y cierre de mes leen cédula, nombre, cargo, fecha IVSS, banco y cuenta desde el expediente; el libro de ventas usa clientes/proveedores, no personal. |
 | 8 | Carga de pagos semanales | Respuesta más abajo. |
-| 9 | Libro de compras y ventas | Hecho el lado de compras: registro uno por uno + importación en lote (CSV con `,` `;` o tabulador, o columnas pegadas de Excel) con normalización de números 1.234,56 / 1,234.56 y mapeo flexible de encabezados. Ventas ya existía. |
+| 9 | Libro de compras y ventas | Hecho. Compras: registro uno por uno + importación en lote (CSV con `,` `;` o tabulador, o columnas pegadas de Excel) con normalización de números 1.234,56 / 1,234.56 y mapeo flexible de encabezados. Ventas: se arma desde el registro de facturación, con filtro por año, paginación y CSV (10/12/2026). |
 | 10 | Carga de próximas declaraciones | Respuesta más abajo. |
 
 ## Diagnóstico del bloqueo (#3)

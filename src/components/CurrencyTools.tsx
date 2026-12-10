@@ -65,7 +65,11 @@ export function CurrencyProvider({children}:{children:ReactNode}){
  </Context.Provider>;
 }
 /** Display-only equivalence. The persisted amount and historic FX rate remain untouched. */
-export function CurrencyValue({amount,currency='VES',children}:{amount:number|string|undefined|null;currency?:'VES'|'USD';children:ReactNode}){const {rate,show,warning}=useContext(Context),n=typeof amount==='number'?amount:Number(amount);if(!show||!rate||!Number.isFinite(n)||amount==null||amount==='')return <>{children}</>;let value:number;try{value=convertCurrency(n,currency,rate.rate);}catch{return <>{children}</>;}return <span className="currency-value">{children}<small className="currency-equivalent" title={`Equivalencia de consulta: ${rate.rate} Bs/USD, vigencia ${displayDate(rate.valueDate)}. ${warning?'Actualización pendiente. ':''}No modifica el importe original.`}>≈ {currency==='VES'?'USD':'Bs'} {format(value)} <span>· {displayDate(rate.valueDate)}{warning?' · pendiente':''}</span></small></span>;}
+const formatoEquivalencia=new Intl.NumberFormat('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
+export function CurrencyValue({amount,currency='VES',children,compact}:{amount:number|string|undefined|null;currency?:'VES'|'USD';children:ReactNode;compact?:boolean}){const {rate,show,warning}=useContext(Context),n=typeof amount==='number'?amount:Number(amount);if(!show||!rate||!Number.isFinite(n)||amount==null||amount==='')return <>{children}</>;let value:number;try{value=convertCurrency(n,currency,rate.rate);}catch{return <>{children}</>;}
+ const nota=`Equivalencia de consulta: ${rate.rate} Bs/USD, vigencia ${displayDate(rate.valueDate)}. ${warning?'Actualización pendiente. ':''}No modifica el importe original.`,texto=`≈ ${currency==='VES'?'USD':'Bs'} ${formatoEquivalencia.format(value)} · ${displayDate(rate.valueDate)}${warning?' · pendiente':''}`;
+ // `compact` (tablas densas): la equivalencia va en el tooltip y la fila conserva su altura.
+ return compact?<span className="currency-value" title={`${texto} — ${nota}`}>{children}</span>:<span className="currency-value">{children}<small className="currency-equivalent" title={nota}>{texto}</small></span>;}
 
 /** Tarjeta de tasa del día: elemento independiente en la esquina superior derecha. */
 function RateCard({rate,future,warning,loading,onRefresh}:{rate:BcvRate|null;future?:BcvRate;warning:string;loading:boolean;onRefresh:()=>Promise<void>}){

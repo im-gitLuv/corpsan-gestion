@@ -14,7 +14,7 @@ import { emptyFinance, withFinanceCategories, accountBalance, accountKind, incom
 import type { Pago } from "@/lib/nomina";
 import type { Empleado } from "@/lib/types";
 import { useAdm, useAdmResumen } from "@/lib/adm-store";
-import { admDinero } from "@/lib/adm";
+import { textoMoneda } from "@/components/DineroMoneda";
 import "./resumen.css";
 import SlideTabs from "@/components/SlideTabs";
 
@@ -91,6 +91,8 @@ export default function Resumen() {
   const upcoming = birthdays(activos, today);
   const pendingPayroll = payroll?.filter(p => !["VALIDADO", "PAGADO"].includes(normalizedText(p.Estado))).length || 0;
   const busy = loading || conn === "cargando";
+  // Saldos de facturas por cobrar separados por moneda.
+  const porCobrar = adminRes ? { USD: adminRes.facturas.porCobrarUsd, Bs: adminRes.facturas.porCobrarBs } : { USD: 0, Bs: 0 };
 
   const metrics = [
     { label: "Entradas", value: finance ? money(flow.entradas) : "—", detail: "Sin transferencias propias", tone: "income" },
@@ -123,7 +125,7 @@ export default function Resumen() {
       {adminRes && adminRes.vencimientos.slice(0, 4).map((v, i) => (
         <Alert key={`ven-${i}`} href="/dashboard/administracion/cumplimiento" tone={v.estado === "Vencida" ? "red" : "amber"} title={`${v.coleccion}: ${v.tipo} ${v.estado}`} detail={v.vencimiento ? `Vence ${v.vencimiento}` : "Sin fecha de vencimiento"}/>
       ))}
-      {adminRes && adminRes.facturas.cantidad > 0 && <Alert href="/dashboard/administracion/recibos-facturas" tone="blue" title={`${adminRes.facturas.cantidad} factura(s) por cobrar`} detail="Registro de facturación"/>}
+      {adminRes && adminRes.facturas.cantidad > 0 && <Alert href="/dashboard/administracion/recibos-facturas" tone="blue" title={`${adminRes.facturas.cantidad} factura(s) por cobrar`} detail={`Registro de facturación · ${textoMoneda(porCobrar)}`}/>}
       {busy && <p className="overview-empty">Revisando los datos de cada módulo…</p>}
       {!busy && !financeError && !payrollError && !peopleError && !pending && !unclassified && !incompleteFinance && !invalidAmounts && !incompleteDocs && !pendingPayroll && (!adminRes || (adminRes.declaraciones.length === 0 && adminRes.vencimientos.length === 0 && adminRes.facturas.cantidad === 0)) && <p className="overview-empty">Sin pendientes detectados en los datos disponibles.</p>}
     </div></section></div>
@@ -146,7 +148,7 @@ export default function Resumen() {
         <Link href="/dashboard/administracion/recibos-facturas" className="overview-small-card">
           <span className="overview-icon"><Ic d={Icons.wallet}/></span>
           <span>Facturas por cobrar</span>
-          <strong>{adminRes ? <CurrencyValue amount={adminRes.facturas.porCobrar} currency="VES">{admDinero(adminRes.facturas.porCobrar)}</CurrencyValue> : "—"}</strong>
+          <strong style={{ fontSize: adminRes && porCobrar.USD && porCobrar.Bs ? 24 : undefined }}>{adminRes ? textoMoneda(porCobrar) : "—"}</strong>
           <small>{adminRes ? `${adminRes.facturas.cantidad} pendiente(s)` : "—"} ↗</small>
         </Link>
       </div>

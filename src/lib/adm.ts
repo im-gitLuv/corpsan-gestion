@@ -20,6 +20,12 @@ export interface AdmCampo {
   autogenerado?: boolean;
   min?: number;
   max?: number;
+  /** Título de grupo en el formulario y la ficha (los campos sin sección van juntos). */
+  seccion?: string;
+  /** Columna secundaria: se oculta en pantallas pequeñas. */
+  secundaria?: boolean;
+  /** Decimales que conserva el importe al mostrarse (el IVA de una factura lleva cuatro). */
+  decimales?: number;
 }
 
 export interface AdmConsecutivo {
@@ -37,6 +43,8 @@ export interface AdmColeccion {
   consecutivo?: AdmConsecutivo;
   /** Orden por defecto de la tabla (campo descendente). */
   orden?: string;
+  /** Campo que identifica cada registro: al importar, los repetidos se omiten en vez de duplicarse. */
+  unico?: string;
 }
 
 // ────────────────────────────────────────────────────────────
@@ -57,6 +65,12 @@ export const ADM_TIPOS_COMUNICACION = [
 ];
 export const ADM_MODELOS_REQUISICION = ["Oficina", "Activo fijo", "Consumible", "Servicio", "Genérica"];
 export const ADM_IMPUESTOS = ["ISLR", "IVA", "Retenciones ISLR", "Retenciones IVA"];
+/** Estatus de una factura según el reporte del cliente (PA), en el orden del flujo habitual. */
+export const ADM_ESTATUS_FACTURA = [
+  "POR CONTABILIZAR", "CONTABILIZADA", "PAGADA", "PENDIENTE ANNY", "FUERA DE REPORTE", "OTRA EMPRESA", "ANULADA",
+];
+/** Estatus que se registran solo con el número y el control de la factura, sin cliente ni monto. */
+const FACTURA_SIN_DATOS = ["ANULADA", "OTRA EMPRESA"];
 /** Retención de ISLR sobre recibos eventuales: 2 % servicios · 1 % honorarios (criterio de administración). */
 export const ADM_RETENCION_RECIBO: Record<string, number> = { Servicio: 0.02, Honorarios: 0.01 };
 /** Portales oficiales para consulta de RIF y solvencias (enlaces verificados). */
@@ -182,25 +196,38 @@ export const ADM_COLECCIONES: Record<string, AdmColeccion> = {
   FACTURAS: {
     hoja: "ADM_FACTURAS", nombre: "Registro de facturación", orden: "Fecha",
     consecutivo: { campo: "ID", prefijo: "FX", ancho: 4 },
+    unico: "Factura",
+    // Las columnas nuevas de una pestaña ADM_FACTURAS ya creada se insertan vacías en su sitio.
     campos: [
       campo("ID", "N° interno", "texto", { tabla: true, autogenerado: true, oculto: true }),
-      campo("Fecha", "Fecha emisión", "fecha", { requerido: true, tabla: true }),
-      campo("Factura", "Factura N°", "texto", { tabla: true, ayuda: "Número del talonario físico" }),
-      campo("NControl", "N° de control", "texto"),
-      campo("Cliente", "Cliente", "texto", { requerido: true, tabla: true }),
-      campo("RIF", "RIF", "texto", { tabla: true }),
-      campo("OT", "OT vinculada", "texto", { tabla: true }),
-      campo("Concepto", "Concepto", "texto", { requerido: true, tabla: true }),
-      campo("Base", "Base imponible", "numero", { requerido: true, tabla: true }),
-      campo("IVA", "IVA", "numero", { tabla: true }),
-      campo("Total", "Total", "numero", { tabla: true, autogenerado: true }),
-      campo("RetencionISLR", "Retención ISLR aplicada", "numero", { tabla: true, ayuda: "Retención que practicó el cliente al pagarnos" }),
-      campo("Cobrada", "Cobrada", "select", { opciones: ["NO", "SI"], tabla: true }),
-      campo("MontoCobrado", "Monto cobrado", "numero", { tabla: true }),
-      campo("FechaCobro", "Fecha de cobro", "fecha", { tabla: true }),
-      campo("MetodoCobro", "Método de cobro", "select", { opciones: ["Transferencia", "Pago Móvil", "Efectivo", "Cheque", "Tarjeta"] }),
-      campo("ReferenciaCobro", "Referencia del cobro", "texto"),
-      campo("Saldo", "Saldo", "numero", { tabla: true, autogenerado: true }),
+      campo("Fecha", "Fecha emisión", "fecha", { requerido: true, tabla: true, seccion: "Factura", ayuda: "En la relación histórica 2021-2026 es la fecha de entrega al cliente" }),
+      campo("Factura", "Factura N°", "texto", { tabla: true, seccion: "Factura", ayuda: "Número del talonario físico, con sus ceros a la izquierda" }),
+      campo("NControl", "N° de control", "texto", { seccion: "Factura" }),
+      campo("Estatus", "Estatus", "select", { opciones: ADM_ESTATUS_FACTURA, tabla: true, seccion: "Factura", ayuda: "Según el reporte del cliente (PA)" }),
+      campo("Cliente", "Cliente", "texto", { requerido: true, tabla: true, seccion: "Factura" }),
+      campo("RIF", "RIF", "texto", { seccion: "Factura" }),
+      campo("Direccion", "Domicilio fiscal", "textarea", { full: true, seccion: "Factura" }),
+      campo("OT", "OT vinculada", "texto", { seccion: "Factura" }),
+      campo("Concepto", "Concepto", "texto", { requerido: true, tabla: true, seccion: "Servicio" }),
+      campo("PeriodoInicio", "Período desde", "fecha", { seccion: "Servicio" }),
+      campo("PeriodoFin", "Período hasta", "fecha", { seccion: "Servicio" }),
+      campo("Lugar", "Lugar de ejecución", "texto", { seccion: "Servicio" }),
+      campo("Placa", "Placa", "texto", { seccion: "Servicio" }),
+      campo("Moneda", "Moneda", "select", { opciones: ["USD", "Bs"], seccion: "Montos" }),
+      campo("Base", "Base imponible", "numero", { requerido: true, tabla: true, seccion: "Montos", secundaria: true, decimales: 4 }),
+      campo("IVA", "IVA", "numero", { tabla: true, seccion: "Montos", secundaria: true, decimales: 4 }),
+      campo("Total", "Total", "numero", { tabla: true, autogenerado: true, seccion: "Montos", decimales: 4 }),
+      campo("RetencionISLR", "Retención ISLR aplicada", "numero", { seccion: "Montos", decimales: 4, ayuda: "Retención que practicó el cliente al pagarnos" }),
+      campo("Cobrada", "Cobrada", "select", { opciones: ["NO", "SI"], tabla: true, seccion: "Cobro", ayuda: "Se marca sola al elegir el estatus PAGADA" }),
+      campo("MontoCobrado", "Monto cobrado", "numero", { seccion: "Cobro", decimales: 4 }),
+      campo("FechaCobro", "Fecha de cobro", "fecha", { seccion: "Cobro", ayuda: "La que indica la relación histórica en «FECHA PAGO»" }),
+      campo("MetodoCobro", "Método de cobro", "select", { opciones: ["", "Transferencia", "Pago Móvil", "Efectivo", "Cheque", "Tarjeta"], seccion: "Cobro" }),
+      campo("ReferenciaCobro", "Referencia del cobro", "texto", { seccion: "Cobro" }),
+      campo("Saldo", "Saldo", "numero", { tabla: true, autogenerado: true, seccion: "Cobro", secundaria: true, decimales: 4 }),
+      campo("FechaContab", "Contabilizada por PDVSA", "fecha", { seccion: "Contabilidad PDVSA" }),
+      campo("FechaContabNueva", "Fecha nueva de contabilización", "fecha", { seccion: "Contabilidad PDVSA" }),
+      campo("Observaciones", "Observaciones", "textarea", { full: true, seccion: "Contabilidad PDVSA" }),
+      campo("Comentario", "Comentario", "textarea", { full: true, seccion: "Contabilidad PDVSA" }),
       ACTUALIZADO,
     ],
   },
@@ -299,6 +326,8 @@ export const ADM_COLECCIONES: Record<string, AdmColeccion> = {
 // Utilidades puras
 // ────────────────────────────────────────────────────────────
 export function admR2(v: number): number { return Math.round((Number(v) + Number.EPSILON) * 100) / 100; }
+/** Las facturas conservan cuatro decimales: el IVA del 16 % sobre sub-totales con céntimos los genera. */
+export function admR4(v: number): number { return Math.round((Number(v) + Number.EPSILON) * 10000) / 10000; }
 
 function admNumero(v: any): number { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 
@@ -372,11 +401,13 @@ export function admCodigoComunicacion(anio: number, direccion: string, departame
 export function admValidar(coleccion: string, fila: AdmRow): string {
   const def = ADM_COLECCIONES[coleccion];
   if (!def) return "Colección desconocida: " + coleccion;
+  // Las facturas anuladas o de otra empresa se registran solo con su número y control.
+  const sinDatos = coleccion === "FACTURAS" && FACTURA_SIN_DATOS.includes(String(fila.Estatus ?? "").toUpperCase());
   for (const c of def.campos) {
     if (c.autogenerado || c.oculto) continue;
     const v = fila[c.key];
     const s = String(v ?? "").trim();
-    if (c.requerido && !s) return c.label + " es obligatorio";
+    if (c.requerido && !sinDatos && !s) return c.label + " es obligatorio";
     if (!s) continue;
     if (c.tipo === "fecha" && !/^\d{4}-\d{2}-\d{2}$/.test(s)) return c.label + ": usa el formato de fecha del calendario";
     if (c.tipo === "numero") {
@@ -388,6 +419,7 @@ export function admValidar(coleccion: string, fila: AdmRow): string {
     if (c.tipo === "select" && c.opciones && !c.opciones.includes(s)) return c.label + ": valor no válido";
     if (s.length > 600) return c.label + " es demasiado extenso";
   }
+  if (coleccion === "FACTURAS" && !String(fila.Factura ?? "").trim()) return "Factura N° es obligatorio";
   if (coleccion === "RECIBOS" && !(Number(fila.PctRetencion) > 0)) {
     return "Indica el % de retención de ISLR (2 % servicio · 1 % honorarios)";
   }
@@ -399,8 +431,8 @@ export function admCalcularFila(coleccion: string, fila: AdmRow): AdmRow {
   const r: AdmRow = { ...fila };
   if (coleccion === "COMPRAS") r.Total = admR2(admNumero(r.Base) + admNumero(r.IVA));
   if (coleccion === "FACTURAS") {
-    r.Total = admR2(admNumero(r.Base) + admNumero(r.IVA));
-    r.Saldo = admR2(admNumero(r.Total) - admNumero(r.MontoCobrado));
+    r.Total = admR4(admNumero(r.Base) + admNumero(r.IVA));
+    r.Saldo = admR4(admNumero(r.Total) - admNumero(r.MontoCobrado));
   }
   if (coleccion === "RECIBOS") {
     r.Retencion = admR2(admNumero(r.Monto) * admNumero(r.PctRetencion));
@@ -421,15 +453,122 @@ export function admPreparar(coleccion: string, datos: AdmRow, filas: AdmRow[], h
   let r = admCalcularFila(coleccion, datos);
   const existente = r.ID ? filas.find(function (f) { return String(f.ID) === String(r.ID); }) : null;
   if (!existente && def && def.consecutivo) {
-    const anio = Number(String(r.Fecha ?? hoy).slice(0, 4)) || Number(String(hoy).slice(0, 4));
+    // `_anio` es el año del código de un registro sin fecha (importación: el de la fila vecina).
+    const anio = Number(r._anio) || Number(String(r.Fecha ?? hoy).slice(0, 4)) || Number(String(hoy).slice(0, 4));
     const n = admConsecutivo(filas, def.consecutivo.campo, def.consecutivo.prefijo, anio) + 1;
     r.ID = def.consecutivo.comunicacion
       ? admCodigoComunicacion(anio, String(r.Direccion ?? "I"), String(r.Departamento ?? "AD"), n, def.consecutivo.ancho)
       : def.consecutivo.prefijo + "-" + anio + "-" + admPad(n, def.consecutivo.ancho);
   }
   if (existente) r.ID = existente.ID;
+  delete r._anio;
   r.Actualizado = new Date().toISOString();
   return { fila: r, error: "" };
+}
+
+/** Clave de comparación de un identificador: mayúsculas, sin espacios ni ceros a la izquierda. */
+export function admClave(v: unknown): string {
+  const s = String(v ?? "").trim().toUpperCase();
+  return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, "") : s;
+}
+
+/**
+ * Moneda de un importe: la indicada en la fila. Sin indicar, una factura se cuenta en
+ * dólares (la relación histórica se lleva en USD) y el resto de los libros en bolívares.
+ */
+export function admMoneda(fila: AdmRow, coleccion?: string): "USD" | "Bs" {
+  if (fila.Moneda === "USD") return "USD";
+  if (fila.Moneda === "Bs" || fila.Moneda === "VES") return "Bs";
+  return coleccion === "FACTURAS" ? "USD" : "Bs";
+}
+
+/** Factura pendiente de cobro: no cobrada y no anulada. */
+export function admPorCobrar(fila: AdmRow): boolean {
+  return String(fila.Cobrada ?? "NO").toUpperCase() !== "SI" && String(fila.Estatus ?? "").toUpperCase() !== "ANULADA";
+}
+
+export interface AdmImportacion {
+  /** Filas listas para guardar (ya validadas, calculadas y con su código). */
+  filas: AdmRow[];
+  /** Registros que ya estaban guardados y se omiten. */
+  duplicadas: Array<{ linea: number; id: string }>;
+  /** Registros ya guardados a los que el archivo aportó datos que les faltaban. */
+  completadas: AdmRow[];
+  errores: Array<{ linea: number; msg: string }>;
+}
+
+/**
+ * Completa un registro ya guardado con lo que trae el archivo: solo se llenan los campos
+ * que estaban vacíos —lo escrito a mano se conserva— y los totales se recalculan. El cobro
+ * solo se toma del archivo si el registro no tenía datos de cobro. Devuelve null cuando el
+ * archivo no le aporta nada.
+ */
+export function admCompletarImportada(coleccion: string, existente: AdmRow, entrada: AdmRow, hoy: string): AdmRow | null {
+  const def = ADM_COLECCIONES[coleccion];
+  if (!def) return null;
+  const vacio = (v: unknown) => !String(v ?? "").trim();
+  // En un importe, un cero guardado sin más datos equivale a «sin dato».
+  const sinDato = (c: { tipo: string }, v: unknown) => vacio(v) || (c.tipo === "numero" && Number(v) === 0);
+  const COBRO = ["Cobrada", "MontoCobrado", "FechaCobro", "MetodoCobro", "ReferenciaCobro"];
+  const sinCobro = coleccion === "FACTURAS" && !(Number(existente.MontoCobrado) > 0) && vacio(existente.FechaCobro)
+    && String(existente.Cobrada ?? "").toUpperCase() !== "SI";
+  const r: AdmRow = { ...existente };
+  let cambia = false;
+  def.campos.forEach(function (c) {
+    if (c.oculto || c.autogenerado || c.key === "Actualizado") return;
+    if (c.key === "Cobrada") {
+      // Sin datos de cobro se adopta el del archivo (PAGADA queda cobrada por su total).
+      if (sinCobro && !vacio(entrada.Cobrada) && String(r.Cobrada ?? "").toUpperCase() !== String(entrada.Cobrada).toUpperCase()) {
+        r.Cobrada = entrada.Cobrada;
+        cambia = true;
+      }
+      return;
+    }
+    if (COBRO.includes(c.key) && !sinCobro) return;
+    if (!sinDato(c, existente[c.key]) || sinDato(c, entrada[c.key])) return;
+    r[c.key] = entrada[c.key];
+    cambia = true;
+  });
+  if (!cambia) return null;
+  const preparada = admPreparar(coleccion, r, [existente], hoy);
+  return preparada.error ? null : preparada.fila;
+}
+
+/**
+ * Prepara una importación en lote: omite lo ya registrado según el campo único de
+ * la colección —completando los campos vacíos de esos registros con los del archivo—
+ * y valida cada fila nueva con las mismas reglas que el formulario.
+ * No se omite ninguna fila con errores: el llamador decide no guardar nada.
+ */
+export function admPrepararImportacion(coleccion: string, entradas: AdmRow[], existentes: AdmRow[], hoy: string): AdmImportacion {
+  const def = ADM_COLECCIONES[coleccion];
+  const out: AdmImportacion = { filas: [], duplicadas: [], completadas: [], errores: [] };
+  if (!def) { out.errores.push({ linea: 0, msg: "Colección desconocida: " + coleccion }); return out; }
+  const guardadas = existentes.slice();
+  const nuevas: AdmRow[] = [];
+  const completadas = new Map<string, AdmRow>();
+  const claveDe = (f: AdmRow) => (def.unico ? admClave(f[def.unico as string]) : "");
+  (entradas || []).forEach(function (datos, i) {
+    const linea = Number(datos._linea) || i + 2;
+    const clave = claveDe(datos);
+    const previa = clave ? guardadas.find(function (f) { return claveDe(f) === clave; }) : null;
+    if (previa) {
+      out.duplicadas.push({ linea, id: String(previa.ID) });
+      // Un registro anterior a los campos actuales toma del archivo lo que no tenía.
+      const completada = admCompletarImportada(coleccion, completadas.get(String(previa.ID)) || previa, datos, hoy);
+      if (completada) completadas.set(String(previa.ID), completada);
+      return;
+    }
+    const repetida = clave ? nuevas.find(function (f) { return claveDe(f) === clave; }) : null;
+    if (repetida) { out.duplicadas.push({ linea, id: String(repetida.ID) }); return; }
+    const preparada = admPreparar(coleccion, datos, guardadas.concat(nuevas), hoy);
+    if (preparada.error) { out.errores.push({ linea, msg: preparada.error }); return; }
+    delete preparada.fila._linea;
+    nuevas.push(preparada.fila);
+  });
+  out.filas = nuevas;
+  out.completadas = Array.from(completadas.values());
+  return out;
 }
 
 // ────────────────────────────────────────────────────────────
@@ -440,7 +579,8 @@ export interface AdmResumen {
   hoy: string;
   declaraciones: Array<AdmRow & { estado: string; alerta: AdmSituacion["alerta"]; dias: number | null }>;
   vencimientos: Array<{ coleccion: string; tipo: string; numero: string; vencimiento: string; estado: AdmVigencia; dias: number | null }>;
-  facturas: { porCobrar: number; cantidad: number };
+  /** Saldos pendientes por moneda; nunca se suman USD con bolívares. */
+  facturas: { porCobrarUsd: number; porCobrarBs: number; cantidad: number };
   comunicaciones: { anio: string; emitidas: number; ultimo: string };
   cotizaciones: { anio: string; emitidas: number; monto: number };
 }
@@ -465,10 +605,10 @@ export function admCalcularResumen(datos: Record<string, AdmRow[]>, hoy: string)
   });
   vencimientos.sort(function (a, b) { return String(a.vencimiento).localeCompare(String(b.vencimiento)); });
 
-  const facturas = (datos.FACTURAS || []).map(function (f) { return admCalcularFila("FACTURAS", f); });
-  const porCobrar = facturas
-    .filter(function (f) { return String(f.Cobrada ?? "NO").toUpperCase() !== "SI"; })
-    .reduce(function (s, f) { return s + admNumero(f.Saldo); }, 0);
+  const pendientes = (datos.FACTURAS || []).map(function (f) { return admCalcularFila("FACTURAS", f); }).filter(admPorCobrar);
+  const saldoPendiente = function (moneda: "USD" | "Bs") {
+    return admR4(pendientes.filter(function (f) { return admMoneda(f, "FACTURAS") === moneda; }).reduce(function (s, f) { return s + admNumero(f.Saldo); }, 0));
+  };
 
   const comunicaciones = (datos.COMUNICACIONES || []).filter(function (f) { return String(f.Fecha ?? "").startsWith(anio); });
   // El «último» código es el de mayor consecutivo: la dirección/departamento
@@ -488,7 +628,7 @@ export function admCalcularResumen(datos: Record<string, AdmRow[]>, hoy: string)
     hoy,
     declaraciones,
     vencimientos,
-    facturas: { porCobrar: admR2(porCobrar), cantidad: facturas.filter(function (f) { return String(f.Cobrada ?? "NO").toUpperCase() !== "SI"; }).length },
+    facturas: { porCobrarUsd: saldoPendiente("USD"), porCobrarBs: saldoPendiente("Bs"), cantidad: pendientes.length },
     comunicaciones: { anio, emitidas: comunicaciones.length, ultimo },
     cotizaciones: { anio, emitidas: cotizaciones.length, monto: admR2(cotizaciones.reduce(function (s, f) { return s + admNumero(f.Monto); }, 0)) },
   };
@@ -499,4 +639,11 @@ export function admDinero(v: any): string {
   const n = Number(v);
   if (!Number.isFinite(n) || n === 0) return "—";
   return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+}
+
+/** Igual que admDinero, pero conserva hasta cuatro decimales cuando el importe los trae. */
+export function admImporte(v: any): string {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n === 0) return "—";
+  return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
 }

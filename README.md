@@ -2,6 +2,8 @@
 
 # CorpSan — Sistema de Gestión Administrativa
 
+Actualización del 10/12/2026: registro de facturación con todos los datos de la relación histórica y carga en lote desde un archivo CSV (o columnas pegadas de Excel); lo ya registrado no se duplica y recibe los campos que le faltaban. Libro de ventas con filtro por año y paginación. Cómo publicarlo y cargar la relación: [REQUISITOS-2026-12-10.md](REQUISITOS-2026-12-10.md). Pruebas: `npm test`.
+
 Actualización del 12/11/2026: módulo de Gestión Administrativa — libros de compras y ventas, declaraciones con alertas (5 días y 1 día antes), recibos eventuales con retención de ISLR, proveedores y clientes, cotizaciones, órdenes de trabajo y cuentas por cobrar, facturación, pagos semanales, pólizas y solvencias con vigencia, comunicaciones con consecutivo único anual (CS-2026-I-AD-00001) y requisiciones con fichas imprimibles. Criterios y pruebas: `node scripts/test-administracion.cjs`.
 
 Actualización del 29/10/2026: estados bidireccionales auditados, saldos editables por cuenta, métodos de pago normalizados, reportes separados por titularidad y semanas empresariales de sábado a viernes. Criterios y pruebas: [REQUISITOS-2026-10-29.md](REQUISITOS-2026-10-29.md).
@@ -155,10 +157,10 @@ Si algún día cambias la estructura del sheet, ajusta **en el mismo orden** `KE
 - ✅ Talento Humano (activos/inactivos, CRUD, expediente completo)
 - ✅ Login por rol — fase preliminar: solo Administrador
 - ⬜ Roles RRHH / Tesorería / Supervisor (permisos por acción)
-- ⬜ Nómina y pagos
+- ✅ Nómina y pagos (recibos, anticipos semanales, cierre de mes, recibo imprimible)
 - ⬜ Inventario y equipos (propios/alquilados, soportes)
-- ⬜ Proveedores, facturas y conciliaciones
-- ⬜ Reportes gerenciales y exportación
+- ✅ Proveedores, facturas y conciliaciones (registro de facturación con carga en lote, libros de compras y ventas, conciliaciones en Finanzas)
+- ⬜ Reportes gerenciales y exportación (avance: reportes de Finanzas y CSV del libro de ventas)
 
 ## Notas de seguridad
 
@@ -185,3 +187,9 @@ La semana 1 contiene el 1 de enero y va de sábado a viernes. En 2026 abarca del
 Los meses, saldos y cierres conservan fechas civiles. El reporte de la primera semana recorta sus importes al inicio del control, 01/01/2026: los días de diciembre de 2025 no se suman a enero. El selector usa el año empresarial de la semana actual.
 
 Publicación: actualizar y publicar la implementación existente de Apps Script con apps-script/Code.gs, además de la interfaz. Ambos comparten la lógica generada por npm run sync:domain.
+
+## Registro de facturación y carga en lote 10/12/2026
+
+El registro de facturación guarda todos los datos de la relación histórica de facturas, agrupados en apartados (factura, servicio, montos, cobro y contabilidad PDVSA), y cada campo sigue editable. «Importar» lee un archivo CSV o columnas pegadas de Excel: si una fila tiene errores no se guarda nada, lo ya registrado no se duplica y recibe los campos que le faltaban, y cada carga queda en la bitácora. El registro tiene filtros por año, estatus y cliente, totales por moneda, resumen por estatus y año, búsqueda y paginación.
+
+Detalles, formato del archivo y pasos de la carga: [REQUISITOS-2026-12-10.md](REQUISITOS-2026-12-10.md). Publicación: primero el backend (`Code.gs`, nueva versión de la misma implementación) y después la interfaz; la primera apertura de una pestaña `ADM_FACTURAS` anterior añade las columnas nuevas sin tocar los datos guardados.

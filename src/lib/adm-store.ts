@@ -9,7 +9,7 @@ import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { apiPost, getUrl } from "./api";
 import { useAuth } from "./auth";
 import {
-  ADM_COLECCIONES, ADM_ETIQUETAS, admCalcularFila, admCalcularResumen, admPreparar, admSiguiente,
+  ADM_COLECCIONES, ADM_ETIQUETAS, admCalcularFila, admCalcularResumen, admPreparar, admPrepararImportacion, admSiguiente,
   type AdmResumen, type AdmRow,
 } from "./adm";
 import { bankName } from "./business";
@@ -22,6 +22,15 @@ const LS_ADM = (coleccion: string) => `cs_demo_adm_${coleccion}`;
 
 export type AdmConn = "demo" | "ok" | "cargando";
 
+export interface AdmResultadoImportacion {
+  ok: boolean;
+  creadas: number;
+  omitidas: number;
+  /** Registros que ya estaban y recibieron los campos que les faltaban. */
+  completadas: number;
+  msg?: string;
+}
+
 export interface AdmApi {
   datos: Record<string, AdmRow[]>;
   siguiente: Record<string, string>;
@@ -31,6 +40,8 @@ export interface AdmApi {
   recargar: () => Promise<void>;
   guardar: (coleccion: string, fila: AdmRow) => Promise<AdmRow>;
   eliminar: (coleccion: string, id: string) => Promise<void>;
+  /** Guarda un lote en una sola escritura; lo ya registrado se omite y con errores no se guarda nada. */
+  importar: (coleccion: string, filas: AdmRow[], fuente: string) => Promise<AdmResultadoImportacion>;
 }
 
 function leerDemo(coleccion: string): AdmRow[] {
@@ -132,7 +143,35 @@ export function useAdm(colecciones: string[]): AdmApi {
     setDatos((prev) => ({ ...prev, [coleccion]: nuevas }));
   }, [datos, recargar, user?.token]);
 
-  return { datos, siguiente, conn, error, listo, recargar, guardar, eliminar };
+  const importar = useCallback(async (coleccion: string, filas: AdmRow[], fuente: string): Promise<AdmResultadoImportacion> => {
+    if (getUrl()) {
+      if (!user?.token) throw new Error("Inicia sesión de nuevo para importar.");
+      const r = await apiPost({ action: "adm_import", coleccion, filas, fuente, token: user.token });
+      if (!r.ok) {
+        throw new Error(r.msg === "Acción no válida"
+          ? "El backend todavía no reconoce la importación en lote. Publica la nueva versión de apps-script/Code.gs en Apps Script y vuelve a intentarlo."
+          : r.msg || "No se pudo importar");
+      }
+      if (r.creadas || r.completadas) await recargar();
+      return { ok: true, creadas: Number(r.creadas) || 0, omitidas: Number(r.omitidas) || 0, completadas: Number(r.completadas) || 0, msg: r.msg };
+    }
+    const actuales = datos[coleccion] || leerDemo(coleccion);
+    const hoy = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Caracas" });
+    const res = admPrepararImportacion(coleccion, filas, actuales, hoy);
+    if (res.errores.length) throw new Error(`No se guardó nada. Línea ${res.errores[0].linea}: ${res.errores[0].msg}`);
+    // Como en la hoja, cada fila trae todas las columnas (vacías si no vienen en el archivo).
+    const columnas = (ADM_COLECCIONES[coleccion]?.campos || []).map((c) => c.key);
+    const conColumnas = (f: AdmRow): AdmRow => Object.fromEntries(columnas.map((k) => [k, f[k] ?? ""]));
+    const completas = new Map(res.completadas.map((f) => [String(f.ID), conColumnas(f)]));
+    if (res.filas.length || completas.size) {
+      const nuevas = actuales.map((f) => completas.get(String(f.ID)) || f).concat(res.filas.map(conColumnas));
+      guardarDemo(coleccion, nuevas);
+      setDatos((prev) => ({ ...prev, [coleccion]: nuevas }));
+    }
+    return { ok: true, creadas: res.filas.length, omitidas: res.duplicadas.length, completadas: completas.size };
+  }, [datos, recargar, user?.token]);
+
+  return { datos, siguiente, conn, error, listo, recargar, guardar, eliminar, importar };
 }
 
 /** Resumen administrativo para el panel: mismo cálculo en demo y conectado. */

@@ -1,0 +1,87 @@
+# Registro de facturación y carga en lote · 10/12/2026
+
+La relación histórica de facturas (2021–2026) entra al sistema de una sola vez, con un
+archivo, y queda editable registro por registro. Estado: **función implementada y probada
+en local**; la carga en el sistema real requiere dos pasos manuales (publicar el backend e
+importar el archivo), descritos abajo. Pruebas reproducibles: `npm test`.
+
+## Qué cambió
+
+1. **Registro de facturación con todos los datos de la relación.** Cada factura guarda, en
+   apartados: Factura (fecha de emisión, número, control, estatus, cliente, RIF, domicilio
+   fiscal, OT), Servicio (concepto, período, lugar, placa), Montos (moneda, base, IVA, total,
+   retención ISLR), Cobro (cobrada, monto, fecha, método, referencia, saldo) y Contabilidad
+   PDVSA (fecha contabilizada, fecha nueva, observaciones, comentario). El botón «Ver» abre
+   la ficha completa y el lápiz edita cualquier campo.
+2. **Importación en lote** (`adm_import`): un archivo CSV o columnas pegadas de Excel. Todo
+   se revisa antes de guardar; si una fila tiene errores no se escribe nada y cada error se
+   señala con su línea. Lo ya registrado no se duplica: se omite y recibe, en su misma fila,
+   los campos que le faltaban (lo escrito antes se conserva). Cada importación queda en
+   `ADM_BITACORA`.
+3. **Columnas nuevas sin perder datos.** Al abrir una pestaña `ADM_FACTURAS` creada con las
+   columnas anteriores, los campos nuevos se insertan vacíos en su sitio. Si los encabezados
+   no coinciden con ningún esquema conocido, el backend se detiene en vez de reescribir.
+4. **Navegación del registro:** filtros por año, estatus y cliente; tarjetas de facturas,
+   total facturado, cobrado y por cobrar; resumen por estatus y año (la «deuda por año» de
+   la relación, con la fila *contabilizadas + por contabilizar*); búsqueda; 50 filas por
+   página; las anuladas se muestran atenuadas.
+5. **Libro de ventas** se arma desde el registro: sin anuladas, con filtro por año,
+   paginación, estatus y exportación CSV.
+6. **Libro de compras** usa el mismo diálogo de importación que antes (mismos encabezados y
+   mismo orden de columnas sin encabezado).
+
+## Reglas de datos
+
+- **Dos monedas, nunca sumadas.** Cada factura lleva su moneda (USD o Bs). Las tarjetas y
+  el panel muestran los totales de cada una por separado. Una factura sin moneda indicada se
+  cuenta en dólares, como la relación histórica; una compra sin moneda, en bolívares.
+- **Cuatro decimales.** El IVA del 16 % sobre céntimos trae cuatro decimales y se conservan
+  en base, IVA, total y saldo.
+- **Estatus.** POR CONTABILIZAR, CONTABILIZADA, PAGADA, PENDIENTE ANNY, FUERA DE REPORTE,
+  OTRA EMPRESA y ANULADA. ANULADA y OTRA EMPRESA solo exigen número de factura; el resto
+  exige fecha, cliente, concepto y base. Al elegir PAGADA, la factura queda cobrada por su
+  total mientras no se indique otro monto.
+- **Total y saldo los calcula el sistema** (base + IVA; total − cobrado). El total del
+  archivo solo sirve para comprobar: si no coincide, el diálogo lo avisa.
+
+## Cómo se carga la relación
+
+1. **Publicar el backend primero.** En la hoja: Extensiones → Apps Script → reemplazar el
+   contenido por `apps-script/Code.gs` → guardar → Implementar → Gestionar implementaciones
+   → editar la existente → **Nueva versión** (la URL `/exec` no cambia).
+2. Entrar al sistema → **Recibos y Facturación → Registro de facturación → Importar** →
+   «Elegir archivo CSV» (o pegar las columnas). El diálogo dice cuántas reconoció, cuántas
+   son nuevas, cuántas ya estaban y cuántas con error.
+3. Pulsar «Importar». Repetir el archivo no duplica nada.
+4. Comprobar el conteo, las tarjetas y el resumen por estatus y año contra la relación.
+
+Formato del archivo: la primera línea trae el nombre de cada columna (se aceptan los
+títulos de la relación y los del sistema: Factura N°, N° de control, Fecha emisión, Estatus,
+Moneda, Cliente, RIF, Domicilio fiscal, Concepto, Base imponible, IVA, Monto total, Período
+desde, Período hasta, Lugar de ejecución, Placa, Fecha de cobro, Contabilizada por PDVSA,
+Fecha nueva de contabilización, Observaciones, Comentario). Separador `;`, `,` o tabulador;
+fechas `dd/mm/aaaa` o `aaaa-mm-dd`; números con coma o punto decimal.
+
+Lo que no se guarda porque se deduce de otros datos: la columna «Año» (sale de la fecha) y el
+contador de fila. Las columnas sin encabezado y las filas de trabajo al final de la hoja se
+ignoran.
+
+## Publicación y validación
+
+Publicar el backend antes que la interfaz. Si la interfaz nueva habla con un backend sin
+actualizar, la importación avisa que falta publicar `Code.gs`; el resto del módulo sigue
+funcionando con las columnas que ese backend conoce.
+
+```bash
+npm test                                 # incluye scripts/test-adm-import.cjs
+node scripts/sync-domain.cjs --check
+npx tsc --noEmit
+npm run build
+```
+
+Las pruebas usan datos de ejemplo y hojas simuladas: no escriben en Google.
+
+## Pendientes
+
+- Ejecutar la carga en el sistema real (pasos anteriores) y cotejar el resultado.
+- Antes de importar, conviene descargar una copia de la hoja (Archivo → Descargar → .xlsx).

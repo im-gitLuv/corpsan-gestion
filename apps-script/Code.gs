@@ -250,6 +250,7 @@ function doPost(e) {
     if (b.action === 'adm_save') return ok(admSave(b.token, b.coleccion, b.data));
     if (b.action === 'adm_del') return ok(admDel(b.token, b.coleccion, b.id));
     if (b.action === 'adm_resumen') return ok(admResumen());
+    if (b.action === 'adm_import') return ok(admImport(b.token, b.coleccion, b.filas, b.fuente));
     if (b.action === 'fin_list')   { const user=finSesion(b.token); finPrepare2026(user); finNumerosCuenta(user); return ok(finList()); }
     if (b.action === 'fin_bancos') return ok(finBancos()); // lectura ligera: solo nombres de bancos
     if (b.action === 'fin_cuenta') return ok(finCuentaSave(b.token,b.data,b.operacion));
@@ -2100,8 +2101,35 @@ function admDef(coleccion) {
  return def;
 }
 function admSheet(coleccion) {
- const def=admDef(coleccion);
- return rfTable(def.hoja, def.campos.map(function(c){return c.key;}));
+ const def=admDef(coleccion),headers=def.campos.map(function(c){return c.key;}),h=ss().getSheetByName(def.hoja);
+ // Columnas nuevas de una pestaña ya creada: se insertan vacías en su sitio, sin perder los datos anteriores.
+ if(h)admAmpliarEncabezados(h,headers);
+ return rfTable(def.hoja,headers);
+}
+function admAmpliarEncabezados(h,headers) {
+ let ancho=h.getLastColumn();
+ if(ancho<1)return;
+ const actuales=h.getRange(1,1,1,ancho).getValues()[0].map(function(v){return String(v);});
+ while(actuales.length&&!actuales[actuales.length-1])actuales.pop();
+ if(actuales.length===headers.length&&actuales.every(function(v,i){return v===headers[i];}))return;
+ // Los encabezados ya escritos deben conservar su orden relativo dentro de los nuevos.
+ let j=0;
+ actuales.forEach(function(v){while(j<headers.length&&headers[j]!==v)j++;j++;});
+ if(j>headers.length)throw new Error('Encabezados incompatibles: '+h.getName());
+ for(let i=0,j=0;i<headers.length;i++){
+  if(j<actuales.length&&headers[i]===actuales[j]){j++;continue;}
+  if(i===0)h.insertColumnsBefore(1,1);
+  else if(i<ancho)h.insertColumnsAfter(i,1);
+  else if(i+1>h.getMaxColumns())h.insertColumnsAfter(h.getMaxColumns(),1);
+  if(i<ancho)ancho++;
+  h.getRange(1,i+1).setValue(headers[i]);
+ }
+}
+function admValores(headers,fila) {
+ return headers.map(function(k){
+  const v=fila[k]===undefined||fila[k]===null?'':fila[k];
+  return rfLiteral(typeof v==='number'?v:String(v));
+ });
 }
 function admValor(v) {
  if(v instanceof Date) return Utilities.formatDate(v, ss().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
@@ -2149,14 +2177,38 @@ function admSave(token,coleccion,datos) {
   const headers=def.campos.map(function(c){return c.key;});
   const target=existente?existente._fila:h.getLastRow()+1;
   if(target>h.getMaxRows())h.insertRowsAfter(h.getMaxRows(),target-h.getMaxRows());
-  const values=headers.map(function(k){
-   const v=fila[k]===undefined||fila[k]===null?'':fila[k];
-   return rfLiteral(typeof v==='number'?v:String(v));
-  });
-  h.getRange(target,1,1,headers.length).setNumberFormat('@').setValues([values]);
+  h.getRange(target,1,1,headers.length).setNumberFormat('@').setValues([admValores(headers,fila)]);
   admAudit(usuario,existente?'EDITAR':'CREAR',coleccion,String(fila.ID),existente||null,fila);
   SpreadsheetApp.flush();
   return {ok:true,msg:existente?'Registro actualizado':'Registro creado',id:String(fila.ID)};
+ } finally { lock.releaseLock(); }
+}
+// Importación en lote: una sola escritura para todas las filas válidas. Si alguna
+// falla no se guarda nada; lo ya registrado se omite en vez de duplicarse y solo se
+// completa, en su misma fila, con los campos que le faltaban.
+function admImport(token,coleccion,filas,fuente) {
+ const usuario=finSesion(token);
+ const def=admDef(coleccion);
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try {
+  const res=admPrepararImportacion(coleccion,Array.isArray(filas)?filas:[],admRows(coleccion),rfToday());
+  if(res.errores.length)return {ok:false,msg:'No se guardó nada: corrige las filas señaladas e importa de nuevo.',totalErrores:res.errores.length,errores:res.errores.slice(0,25)};
+  const completadas=res.completadas||[];
+  if(!res.filas.length&&!completadas.length)return {ok:true,creadas:0,omitidas:res.duplicadas.length,completadas:0,msg:'Todos los registros ya estaban guardados.'};
+  const h=admSheet(coleccion),headers=def.campos.map(function(c){return c.key;});
+  // Cada registro completado se reescribe en la fila donde está: se comprueba antes de tocar nada.
+  completadas.forEach(function(fila){
+   if(String(h.getRange(fila._fila,1,1,1).getValue())!==String(fila.ID))throw new Error('El registro '+fila.ID+' cambió de sitio. Actualiza la lista y vuelve a importar.');
+  });
+  completadas.forEach(function(fila){h.getRange(fila._fila,1,1,headers.length).setNumberFormat('@').setValues([admValores(headers,fila)]);});
+  if(res.filas.length){
+   const desde=h.getLastRow()+1,hasta=desde+res.filas.length-1;
+   if(hasta>h.getMaxRows())h.insertRowsAfter(h.getMaxRows(),hasta-h.getMaxRows());
+   h.getRange(desde,1,res.filas.length,headers.length).setNumberFormat('@').setValues(res.filas.map(function(fila){return admValores(headers,fila);}));
+  }
+  admAudit(usuario,'IMPORTAR',coleccion,(res.filas.length+completadas.length)+' registro(s)',null,{fuente:String(fuente||''),creadas:res.filas.length,omitidas:res.duplicadas.length,completadas:completadas.map(function(f){return f.ID;}),ids:res.filas.map(function(f){return f.ID;})});
+  SpreadsheetApp.flush();
+  return {ok:true,creadas:res.filas.length,omitidas:res.duplicadas.length,completadas:completadas.length,msg:'Importación guardada: '+res.filas.length+' registro(s) nuevo(s)'+(completadas.length?' y '+completadas.length+' completado(s).':'.')};
  } finally { lock.releaseLock(); }
 }
 function admDel(token,coleccion,id) {
@@ -2481,6 +2533,12 @@ const ADM_TIPOS_COMUNICACION = [
 ];
 const ADM_MODELOS_REQUISICION = ["Oficina", "Activo fijo", "Consumible", "Servicio", "Genérica"];
 const ADM_IMPUESTOS = ["ISLR", "IVA", "Retenciones ISLR", "Retenciones IVA"];
+/** Estatus de una factura según el reporte del cliente (PA), en el orden del flujo habitual. */
+const ADM_ESTATUS_FACTURA = [
+    "POR CONTABILIZAR", "CONTABILIZADA", "PAGADA", "PENDIENTE ANNY", "FUERA DE REPORTE", "OTRA EMPRESA", "ANULADA",
+];
+/** Estatus que se registran solo con el número y el control de la factura, sin cliente ni monto. */
+const FACTURA_SIN_DATOS = ["ANULADA", "OTRA EMPRESA"];
 /** Retención de ISLR sobre recibos eventuales: 2 % servicios · 1 % honorarios (criterio de administración). */
 const ADM_RETENCION_RECIBO = { Servicio: 0.02, Honorarios: 0.01 };
 /** Portales oficiales para consulta de RIF y solvencias (enlaces verificados). */
@@ -2602,25 +2660,38 @@ const ADM_COLECCIONES = {
     FACTURAS: {
         hoja: "ADM_FACTURAS", nombre: "Registro de facturación", orden: "Fecha",
         consecutivo: { campo: "ID", prefijo: "FX", ancho: 4 },
+        unico: "Factura",
+        // Las columnas nuevas de una pestaña ADM_FACTURAS ya creada se insertan vacías en su sitio.
         campos: [
             campo("ID", "N° interno", "texto", { tabla: true, autogenerado: true, oculto: true }),
-            campo("Fecha", "Fecha emisión", "fecha", { requerido: true, tabla: true }),
-            campo("Factura", "Factura N°", "texto", { tabla: true, ayuda: "Número del talonario físico" }),
-            campo("NControl", "N° de control", "texto"),
-            campo("Cliente", "Cliente", "texto", { requerido: true, tabla: true }),
-            campo("RIF", "RIF", "texto", { tabla: true }),
-            campo("OT", "OT vinculada", "texto", { tabla: true }),
-            campo("Concepto", "Concepto", "texto", { requerido: true, tabla: true }),
-            campo("Base", "Base imponible", "numero", { requerido: true, tabla: true }),
-            campo("IVA", "IVA", "numero", { tabla: true }),
-            campo("Total", "Total", "numero", { tabla: true, autogenerado: true }),
-            campo("RetencionISLR", "Retención ISLR aplicada", "numero", { tabla: true, ayuda: "Retención que practicó el cliente al pagarnos" }),
-            campo("Cobrada", "Cobrada", "select", { opciones: ["NO", "SI"], tabla: true }),
-            campo("MontoCobrado", "Monto cobrado", "numero", { tabla: true }),
-            campo("FechaCobro", "Fecha de cobro", "fecha", { tabla: true }),
-            campo("MetodoCobro", "Método de cobro", "select", { opciones: ["Transferencia", "Pago Móvil", "Efectivo", "Cheque", "Tarjeta"] }),
-            campo("ReferenciaCobro", "Referencia del cobro", "texto"),
-            campo("Saldo", "Saldo", "numero", { tabla: true, autogenerado: true }),
+            campo("Fecha", "Fecha emisión", "fecha", { requerido: true, tabla: true, seccion: "Factura", ayuda: "En la relación histórica 2021-2026 es la fecha de entrega al cliente" }),
+            campo("Factura", "Factura N°", "texto", { tabla: true, seccion: "Factura", ayuda: "Número del talonario físico, con sus ceros a la izquierda" }),
+            campo("NControl", "N° de control", "texto", { seccion: "Factura" }),
+            campo("Estatus", "Estatus", "select", { opciones: ADM_ESTATUS_FACTURA, tabla: true, seccion: "Factura", ayuda: "Según el reporte del cliente (PA)" }),
+            campo("Cliente", "Cliente", "texto", { requerido: true, tabla: true, seccion: "Factura" }),
+            campo("RIF", "RIF", "texto", { seccion: "Factura" }),
+            campo("Direccion", "Domicilio fiscal", "textarea", { full: true, seccion: "Factura" }),
+            campo("OT", "OT vinculada", "texto", { seccion: "Factura" }),
+            campo("Concepto", "Concepto", "texto", { requerido: true, tabla: true, seccion: "Servicio" }),
+            campo("PeriodoInicio", "Período desde", "fecha", { seccion: "Servicio" }),
+            campo("PeriodoFin", "Período hasta", "fecha", { seccion: "Servicio" }),
+            campo("Lugar", "Lugar de ejecución", "texto", { seccion: "Servicio" }),
+            campo("Placa", "Placa", "texto", { seccion: "Servicio" }),
+            campo("Moneda", "Moneda", "select", { opciones: ["USD", "Bs"], seccion: "Montos" }),
+            campo("Base", "Base imponible", "numero", { requerido: true, tabla: true, seccion: "Montos", secundaria: true, decimales: 4 }),
+            campo("IVA", "IVA", "numero", { tabla: true, seccion: "Montos", secundaria: true, decimales: 4 }),
+            campo("Total", "Total", "numero", { tabla: true, autogenerado: true, seccion: "Montos", decimales: 4 }),
+            campo("RetencionISLR", "Retención ISLR aplicada", "numero", { seccion: "Montos", decimales: 4, ayuda: "Retención que practicó el cliente al pagarnos" }),
+            campo("Cobrada", "Cobrada", "select", { opciones: ["NO", "SI"], tabla: true, seccion: "Cobro", ayuda: "Se marca sola al elegir el estatus PAGADA" }),
+            campo("MontoCobrado", "Monto cobrado", "numero", { seccion: "Cobro", decimales: 4 }),
+            campo("FechaCobro", "Fecha de cobro", "fecha", { seccion: "Cobro", ayuda: "La que indica la relación histórica en «FECHA PAGO»" }),
+            campo("MetodoCobro", "Método de cobro", "select", { opciones: ["", "Transferencia", "Pago Móvil", "Efectivo", "Cheque", "Tarjeta"], seccion: "Cobro" }),
+            campo("ReferenciaCobro", "Referencia del cobro", "texto", { seccion: "Cobro" }),
+            campo("Saldo", "Saldo", "numero", { tabla: true, autogenerado: true, seccion: "Cobro", secundaria: true, decimales: 4 }),
+            campo("FechaContab", "Contabilizada por PDVSA", "fecha", { seccion: "Contabilidad PDVSA" }),
+            campo("FechaContabNueva", "Fecha nueva de contabilización", "fecha", { seccion: "Contabilidad PDVSA" }),
+            campo("Observaciones", "Observaciones", "textarea", { full: true, seccion: "Contabilidad PDVSA" }),
+            campo("Comentario", "Comentario", "textarea", { full: true, seccion: "Contabilidad PDVSA" }),
             ACTUALIZADO,
         ],
     },
@@ -2718,6 +2789,8 @@ const ADM_COLECCIONES = {
 // Utilidades puras
 // ────────────────────────────────────────────────────────────
 function admR2(v) { return Math.round((Number(v) + Number.EPSILON) * 100) / 100; }
+/** Las facturas conservan cuatro decimales: el IVA del 16 % sobre sub-totales con céntimos los genera. */
+function admR4(v) { return Math.round((Number(v) + Number.EPSILON) * 10000) / 10000; }
 function admNumero(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 function admDias(fecha, hoy) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(fecha ?? ""));
@@ -2790,12 +2863,14 @@ function admValidar(coleccion, fila) {
     const def = ADM_COLECCIONES[coleccion];
     if (!def)
         return "Colección desconocida: " + coleccion;
+    // Las facturas anuladas o de otra empresa se registran solo con su número y control.
+    const sinDatos = coleccion === "FACTURAS" && FACTURA_SIN_DATOS.includes(String(fila.Estatus ?? "").toUpperCase());
     for (const c of def.campos) {
         if (c.autogenerado || c.oculto)
             continue;
         const v = fila[c.key];
         const s = String(v ?? "").trim();
-        if (c.requerido && !s)
+        if (c.requerido && !sinDatos && !s)
             return c.label + " es obligatorio";
         if (!s)
             continue;
@@ -2815,6 +2890,8 @@ function admValidar(coleccion, fila) {
         if (s.length > 600)
             return c.label + " es demasiado extenso";
     }
+    if (coleccion === "FACTURAS" && !String(fila.Factura ?? "").trim())
+        return "Factura N° es obligatorio";
     if (coleccion === "RECIBOS" && !(Number(fila.PctRetencion) > 0)) {
         return "Indica el % de retención de ISLR (2 % servicio · 1 % honorarios)";
     }
@@ -2826,8 +2903,8 @@ function admCalcularFila(coleccion, fila) {
     if (coleccion === "COMPRAS")
         r.Total = admR2(admNumero(r.Base) + admNumero(r.IVA));
     if (coleccion === "FACTURAS") {
-        r.Total = admR2(admNumero(r.Base) + admNumero(r.IVA));
-        r.Saldo = admR2(admNumero(r.Total) - admNumero(r.MontoCobrado));
+        r.Total = admR4(admNumero(r.Base) + admNumero(r.IVA));
+        r.Saldo = admR4(admNumero(r.Total) - admNumero(r.MontoCobrado));
     }
     if (coleccion === "RECIBOS") {
         r.Retencion = admR2(admNumero(r.Monto) * admNumero(r.PctRetencion));
@@ -2849,7 +2926,8 @@ function admPreparar(coleccion, datos, filas, hoy) {
     let r = admCalcularFila(coleccion, datos);
     const existente = r.ID ? filas.find(function (f) { return String(f.ID) === String(r.ID); }) : null;
     if (!existente && def && def.consecutivo) {
-        const anio = Number(String(r.Fecha ?? hoy).slice(0, 4)) || Number(String(hoy).slice(0, 4));
+        // `_anio` es el año del código de un registro sin fecha (importación: el de la fila vecina).
+        const anio = Number(r._anio) || Number(String(r.Fecha ?? hoy).slice(0, 4)) || Number(String(hoy).slice(0, 4));
         const n = admConsecutivo(filas, def.consecutivo.campo, def.consecutivo.prefijo, anio) + 1;
         r.ID = def.consecutivo.comunicacion
             ? admCodigoComunicacion(anio, String(r.Direccion ?? "I"), String(r.Departamento ?? "AD"), n, def.consecutivo.ancho)
@@ -2857,8 +2935,116 @@ function admPreparar(coleccion, datos, filas, hoy) {
     }
     if (existente)
         r.ID = existente.ID;
+    delete r._anio;
     r.Actualizado = new Date().toISOString();
     return { fila: r, error: "" };
+}
+/** Clave de comparación de un identificador: mayúsculas, sin espacios ni ceros a la izquierda. */
+function admClave(v) {
+    const s = String(v ?? "").trim().toUpperCase();
+    return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, "") : s;
+}
+/**
+ * Moneda de un importe: la indicada en la fila. Sin indicar, una factura se cuenta en
+ * dólares (la relación histórica se lleva en USD) y el resto de los libros en bolívares.
+ */
+function admMoneda(fila, coleccion) {
+    if (fila.Moneda === "USD")
+        return "USD";
+    if (fila.Moneda === "Bs" || fila.Moneda === "VES")
+        return "Bs";
+    return coleccion === "FACTURAS" ? "USD" : "Bs";
+}
+/** Factura pendiente de cobro: no cobrada y no anulada. */
+function admPorCobrar(fila) {
+    return String(fila.Cobrada ?? "NO").toUpperCase() !== "SI" && String(fila.Estatus ?? "").toUpperCase() !== "ANULADA";
+}
+/**
+ * Completa un registro ya guardado con lo que trae el archivo: solo se llenan los campos
+ * que estaban vacíos —lo escrito a mano se conserva— y los totales se recalculan. El cobro
+ * solo se toma del archivo si el registro no tenía datos de cobro. Devuelve null cuando el
+ * archivo no le aporta nada.
+ */
+function admCompletarImportada(coleccion, existente, entrada, hoy) {
+    const def = ADM_COLECCIONES[coleccion];
+    if (!def)
+        return null;
+    const vacio = (v) => !String(v ?? "").trim();
+    // En un importe, un cero guardado sin más datos equivale a «sin dato».
+    const sinDato = (c, v) => vacio(v) || (c.tipo === "numero" && Number(v) === 0);
+    const COBRO = ["Cobrada", "MontoCobrado", "FechaCobro", "MetodoCobro", "ReferenciaCobro"];
+    const sinCobro = coleccion === "FACTURAS" && !(Number(existente.MontoCobrado) > 0) && vacio(existente.FechaCobro)
+        && String(existente.Cobrada ?? "").toUpperCase() !== "SI";
+    const r = { ...existente };
+    let cambia = false;
+    def.campos.forEach(function (c) {
+        if (c.oculto || c.autogenerado || c.key === "Actualizado")
+            return;
+        if (c.key === "Cobrada") {
+            // Sin datos de cobro se adopta el del archivo (PAGADA queda cobrada por su total).
+            if (sinCobro && !vacio(entrada.Cobrada) && String(r.Cobrada ?? "").toUpperCase() !== String(entrada.Cobrada).toUpperCase()) {
+                r.Cobrada = entrada.Cobrada;
+                cambia = true;
+            }
+            return;
+        }
+        if (COBRO.includes(c.key) && !sinCobro)
+            return;
+        if (!sinDato(c, existente[c.key]) || sinDato(c, entrada[c.key]))
+            return;
+        r[c.key] = entrada[c.key];
+        cambia = true;
+    });
+    if (!cambia)
+        return null;
+    const preparada = admPreparar(coleccion, r, [existente], hoy);
+    return preparada.error ? null : preparada.fila;
+}
+/**
+ * Prepara una importación en lote: omite lo ya registrado según el campo único de
+ * la colección —completando los campos vacíos de esos registros con los del archivo—
+ * y valida cada fila nueva con las mismas reglas que el formulario.
+ * No se omite ninguna fila con errores: el llamador decide no guardar nada.
+ */
+function admPrepararImportacion(coleccion, entradas, existentes, hoy) {
+    const def = ADM_COLECCIONES[coleccion];
+    const out = { filas: [], duplicadas: [], completadas: [], errores: [] };
+    if (!def) {
+        out.errores.push({ linea: 0, msg: "Colección desconocida: " + coleccion });
+        return out;
+    }
+    const guardadas = existentes.slice();
+    const nuevas = [];
+    const completadas = new Map();
+    const claveDe = (f) => (def.unico ? admClave(f[def.unico]) : "");
+    (entradas || []).forEach(function (datos, i) {
+        const linea = Number(datos._linea) || i + 2;
+        const clave = claveDe(datos);
+        const previa = clave ? guardadas.find(function (f) { return claveDe(f) === clave; }) : null;
+        if (previa) {
+            out.duplicadas.push({ linea, id: String(previa.ID) });
+            // Un registro anterior a los campos actuales toma del archivo lo que no tenía.
+            const completada = admCompletarImportada(coleccion, completadas.get(String(previa.ID)) || previa, datos, hoy);
+            if (completada)
+                completadas.set(String(previa.ID), completada);
+            return;
+        }
+        const repetida = clave ? nuevas.find(function (f) { return claveDe(f) === clave; }) : null;
+        if (repetida) {
+            out.duplicadas.push({ linea, id: String(repetida.ID) });
+            return;
+        }
+        const preparada = admPreparar(coleccion, datos, guardadas.concat(nuevas), hoy);
+        if (preparada.error) {
+            out.errores.push({ linea, msg: preparada.error });
+            return;
+        }
+        delete preparada.fila._linea;
+        nuevas.push(preparada.fila);
+    });
+    out.filas = nuevas;
+    out.completadas = Array.from(completadas.values());
+    return out;
 }
 function admCalcularResumen(datos, hoy) {
     const anio = String(hoy).slice(0, 4);
@@ -2880,10 +3066,10 @@ function admCalcularResumen(datos, hoy) {
         vencimientos.push({ coleccion: "Solvencias", tipo: String(f.Tipo ?? ""), numero: String(f.Numero ?? f.Ente ?? ""), vencimiento: String(f.Vencimiento ?? ""), estado, dias: admDias(f.Vencimiento, hoy) });
     });
     vencimientos.sort(function (a, b) { return String(a.vencimiento).localeCompare(String(b.vencimiento)); });
-    const facturas = (datos.FACTURAS || []).map(function (f) { return admCalcularFila("FACTURAS", f); });
-    const porCobrar = facturas
-        .filter(function (f) { return String(f.Cobrada ?? "NO").toUpperCase() !== "SI"; })
-        .reduce(function (s, f) { return s + admNumero(f.Saldo); }, 0);
+    const pendientes = (datos.FACTURAS || []).map(function (f) { return admCalcularFila("FACTURAS", f); }).filter(admPorCobrar);
+    const saldoPendiente = function (moneda) {
+        return admR4(pendientes.filter(function (f) { return admMoneda(f, "FACTURAS") === moneda; }).reduce(function (s, f) { return s + admNumero(f.Saldo); }, 0));
+    };
     const comunicaciones = (datos.COMUNICACIONES || []).filter(function (f) { return String(f.Fecha ?? "").startsWith(anio); });
     // El «último» código es el de mayor consecutivo: la dirección/departamento
     // altera el orden alfabético, así que se compara por el número final.
@@ -2903,7 +3089,7 @@ function admCalcularResumen(datos, hoy) {
         hoy,
         declaraciones,
         vencimientos,
-        facturas: { porCobrar: admR2(porCobrar), cantidad: facturas.filter(function (f) { return String(f.Cobrada ?? "NO").toUpperCase() !== "SI"; }).length },
+        facturas: { porCobrarUsd: saldoPendiente("USD"), porCobrarBs: saldoPendiente("Bs"), cantidad: pendientes.length },
         comunicaciones: { anio, emitidas: comunicaciones.length, ultimo },
         cotizaciones: { anio, emitidas: cotizaciones.length, monto: admR2(cotizaciones.reduce(function (s, f) { return s + admNumero(f.Monto); }, 0)) },
     };
@@ -2914,5 +3100,12 @@ function admDinero(v) {
     if (!Number.isFinite(n) || n === 0)
         return "—";
     return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+}
+/** Igual que admDinero, pero conserva hasta cuatro decimales cuando el importe los trae. */
+function admImporte(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n === 0)
+        return "—";
+    return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
 }
 // END SHARED ADM DOMAIN

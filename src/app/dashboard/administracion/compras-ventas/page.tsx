@@ -13,20 +13,31 @@ import Link from "next/link";
 import { m, useReducedMotion } from "motion/react";
 import SlideTabs from "@/components/SlideTabs";
 import AdmModule, { type AdmColumnaExtra } from "@/components/AdmModule";
+import AdmImport from "@/components/AdmImport";
+import Paginacion, { usePaginacion } from "@/components/Paginacion";
+import { Dinero, sumarMonedas } from "@/components/DineroMoneda";
+import { TONO_ESTATUS } from "@/components/FacturasRegistro";
 import { useAdm, useBancos, admCsv } from "@/lib/adm-store";
-import { admCalcularFila, admDinero, admEstadoDeclaracion, type AdmRow } from "@/lib/adm";
+import { admCalcularFila, admDinero, admEstadoDeclaracion, admImporte, admMoneda, admPorCobrar, type AdmRow } from "@/lib/adm";
 import { Ic, Icons } from "@/components/icons";
-import { useToast } from "@/components/Toaster";
 import "../administracion.css";
 
 type Pestana = "compras" | "ventas" | "declaraciones";
 
 const hoyCaracas = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Caracas" });
 const numero = (v: unknown) => Number(v ?? 0) || 0;
+const anulada = (f: AdmRow) => String(f.Estatus ?? "").toUpperCase() === "ANULADA";
+const cobrada = (f: AdmRow) => String(f.Cobrada ?? "NO").toUpperCase() === "SI";
+/** Importe de una factura en su moneda, con sus cuatro decimales; la equivalencia queda en el tooltip. */
+const importe = (campo: string, f: AdmRow) => {
+  const n = numero(f[campo]);
+  return n ? <CurrencyValue amount={n} currency={admMoneda(f, "FACTURAS") === "USD" ? "USD" : "VES"} compact>{admImporte(n)}</CurrencyValue> : "—";
+};
 
 export default function ComprasVentasPage() {
   const [pestana, setPestana] = useState<Pestana>("compras");
   const [importar, setImportar] = useState(false);
+  const [anioVentas, setAnioVentas] = useState("");
   const reduceMotion = useReducedMotion();
   const api = useAdm(["COMPRAS", "FACTURAS", "DECLARACIONES"]);
   const { opciones: bancos } = useBancos();
@@ -43,14 +54,19 @@ export default function ComprasVentasPage() {
     return { base, iva, ret, total: base + iva };
   }, [compras]);
 
-  const libroVentas = useMemo(() => facturas.slice().sort((a, b) => String(b.Fecha ?? "").localeCompare(String(a.Fecha ?? ""))), [facturas]);
-  const kpiVentas = useMemo(() => {
-    const base = libroVentas.reduce((s, f) => s + numero(f.Base), 0);
-    const iva = libroVentas.reduce((s, f) => s + numero(f.IVA), 0);
-    const ret = libroVentas.reduce((s, f) => s + numero(f.RetencionISLR), 0);
-    const porCobrar = libroVentas.filter((f) => String(f.Cobrada ?? "NO").toUpperCase() !== "SI").reduce((s, f) => s + numero(f.Saldo), 0);
-    return { base, iva, ret, porCobrar, total: base + iva };
-  }, [libroVentas]);
+  // El libro de ventas son las facturas no anuladas: una anulada no es una venta.
+  const aniosVentas = useMemo(() => [...new Set(facturas.filter((f) => !anulada(f)).map((f) => String(f.Fecha ?? "").slice(0, 4)).filter(Boolean))]
+    .sort((a, b) => b.localeCompare(a)), [facturas]);
+  const libroVentas = useMemo(() => facturas
+    .filter((f) => !anulada(f) && (!anioVentas || String(f.Fecha ?? "").startsWith(anioVentas)))
+    .sort((a, b) => String(b.Fecha ?? "").localeCompare(String(a.Fecha ?? "")) || String(a.ID ?? "").localeCompare(String(b.ID ?? ""))), [facturas, anioVentas]);
+  const pager = usePaginacion(libroVentas, anioVentas);
+  const kpiVentas = useMemo(() => ({
+    base: sumarMonedas(libroVentas, "Base"),
+    iva: sumarMonedas(libroVentas, "IVA"),
+    ret: sumarMonedas(libroVentas, "RetencionISLR"),
+    porCobrar: sumarMonedas(libroVentas.filter(admPorCobrar), "Saldo"),
+  }), [libroVentas]);
 
   const proximas = useMemo(() => declaraciones
     .map((f) => ({ fila: f, situacion: admEstadoDeclaracion(f, hoy) }))
@@ -104,7 +120,7 @@ export default function ComprasVentasPage() {
                 </div>
               }
             />
-            {importar && <ImportarCompras api={api} onCerrar={() => setImportar(false)} />}
+            {importar && <AdmImport api={api} coleccion="COMPRAS" onCerrar={() => setImportar(false)} />}
           </>
         )}
 
@@ -113,57 +129,68 @@ export default function ComprasVentasPage() {
             <div className="adm-encabezado">
               <div>
                 <h4>Libro de ventas</h4>
-                <p>Se genera desde el registro de facturación: cada factura aporta su base, IVA y retención. <Link className="adm-texto-accion" href="/dashboard/administracion/recibos-facturas">Abrir facturación ↗</Link></p>
+                <p>Se genera desde el registro de facturación: cada factura aporta su base, IVA y retención, sin las anuladas. <Link className="adm-texto-accion" href="/dashboard/administracion/recibos-facturas">Abrir facturación ↗</Link></p>
               </div>
-              <button
-                className="btn sm"
-                disabled={!libroVentas.length}
-                onClick={() => admCsv("libro-ventas.csv", libroVentas, [
-                  { key: "Fecha", label: "Fecha" }, { key: "Cliente", label: "Cliente" }, { key: "RIF", label: "RIF" },
-                  { key: "Factura", label: "Factura" }, { key: "NControl", label: "N° control" },
-                  { key: "Base", label: "Base" }, { key: "IVA", label: "IVA" }, { key: "Total", label: "Total" },
-                  { key: "RetencionISLR", label: "Retención ISLR" }, { key: "Cobrada", label: "Cobrada" },
-                  { key: "FechaCobro", label: "Fecha de cobro" }, { key: "MontoCobrado", label: "Monto cobrado" },
-                  { key: "Concepto", label: "Concepto" },
-                ])}
-              >Exportar CSV</button>
+              <div className="adm-encabezado-acciones">
+                <label className="adm-filtro">Año
+                  <select value={anioVentas} onChange={(e) => setAnioVentas(e.target.value)}>
+                    <option value="">Todos</option>
+                    {aniosVentas.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </label>
+                <button
+                  className="btn sm"
+                  disabled={!libroVentas.length}
+                  onClick={() => admCsv("libro-ventas.csv", libroVentas, [
+                    { key: "Fecha", label: "Fecha" }, { key: "Cliente", label: "Cliente" }, { key: "RIF", label: "RIF" },
+                    { key: "Factura", label: "Factura" }, { key: "NControl", label: "N° control" },
+                    { key: "Moneda", label: "Moneda" }, { key: "Estatus", label: "Estatus" },
+                    { key: "Base", label: "Base" }, { key: "IVA", label: "IVA" }, { key: "Total", label: "Total" },
+                    { key: "RetencionISLR", label: "Retención ISLR" }, { key: "Cobrada", label: "Cobrada" },
+                    { key: "FechaCobro", label: "Fecha de cobro" }, { key: "MontoCobrado", label: "Monto cobrado" },
+                    { key: "Concepto", label: "Concepto" },
+                  ])}
+                >Exportar CSV</button>
+              </div>
             </div>
 
             <div className="cards">
-              <div className="card-kpi"><small>Base facturada</small><strong>{<CurrencyValue amount={kpiVentas.base} currency="VES">{admDinero(kpiVentas.base)}</CurrencyValue>}</strong></div>
-              <div className="card-kpi"><small>IVA</small><strong>{<CurrencyValue amount={kpiVentas.iva} currency="VES">{admDinero(kpiVentas.iva)}</CurrencyValue>}</strong></div>
-              <div className="card-kpi"><small>Retención ISLR aplicada</small><strong>{<CurrencyValue amount={kpiVentas.ret} currency="VES">{admDinero(kpiVentas.ret)}</CurrencyValue>}</strong></div>
-              <div className="card-kpi"><small>Por cobrar</small><strong>{<CurrencyValue amount={kpiVentas.porCobrar} currency="VES">{admDinero(kpiVentas.porCobrar)}</CurrencyValue>}</strong></div>
+              <div className="card-kpi"><small>Base facturada</small><Dinero montos={kpiVentas.base} /></div>
+              <div className="card-kpi"><small>IVA</small><Dinero montos={kpiVentas.iva} /></div>
+              <div className="card-kpi"><small>Retención ISLR aplicada</small><Dinero montos={kpiVentas.ret} /></div>
+              <div className="card-kpi"><small>Por cobrar</small><Dinero montos={kpiVentas.porCobrar} /></div>
             </div>
 
             <div className="tbl-wrap">
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th>Fecha</th><th>Cliente</th><th>RIF</th><th>Factura</th><th>Base</th><th>IVA</th><th>Total</th><th>Retención ISLR</th><th>Cobrada</th><th className="col-sec">Fecha cobro</th><th className="col-sec">Saldo</th>
+                    <th>Fecha</th><th>Cliente</th><th>RIF</th><th>Factura</th><th>Estatus</th><th className="col-sec">Base</th><th className="col-sec">IVA</th><th>Total</th><th className="col-sec">Retención ISLR</th><th>Cobrada</th><th className="col-sec">Fecha cobro</th><th className="col-sec">Saldo</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {!api.listo && <tr><td colSpan={11} className="empty">Cargando…</td></tr>}
-                  {api.listo && libroVentas.length === 0 && <tr><td colSpan={11} className="empty">Aún no hay facturas registradas. El libro se arma solo con el registro de facturación.</td></tr>}
-                  {libroVentas.map((f) => (
+                  {!api.listo && <tr><td colSpan={12} className="empty">Cargando…</td></tr>}
+                  {api.listo && libroVentas.length === 0 && <tr><td colSpan={12} className="empty">{anioVentas ? `No hay facturas emitidas en ${anioVentas}.` : "Aún no hay facturas registradas. El libro se arma solo con el registro de facturación."}</td></tr>}
+                  {pager.visibles.map((f) => (
                     <tr key={String(f.ID)}>
                       <td>{f.Fecha || "—"}</td>
                       <td><b>{f.Cliente || "—"}</b></td>
                       <td>{f.RIF || "—"}</td>
                       <td>{f.Factura || "—"}</td>
-                      <td>{<CurrencyValue amount={f.Base} currency="VES">{admDinero(f.Base)}</CurrencyValue>}</td>
-                      <td>{<CurrencyValue amount={f.IVA} currency="VES">{admDinero(f.IVA)}</CurrencyValue>}</td>
-                      <td>{<CurrencyValue amount={f.Total} currency="VES">{admDinero(f.Total)}</CurrencyValue>}</td>
-                      <td>{<CurrencyValue amount={f.RetencionISLR} currency="VES">{admDinero(f.RetencionISLR)}</CurrencyValue>}</td>
-                      <td><span className={"pill " + (String(f.Cobrada ?? "NO").toUpperCase() === "SI" ? "ok" : "gr")}>{String(f.Cobrada ?? "NO").toUpperCase() === "SI" ? "Cobrada" : "Por cobrar"}</span></td>
+                      <td>{f.Estatus ? <span className={"pill " + (TONO_ESTATUS[String(f.Estatus)] || "gr")}>{String(f.Estatus)}</span> : "—"}</td>
+                      <td className="col-sec">{importe("Base", f)}</td>
+                      <td className="col-sec">{importe("IVA", f)}</td>
+                      <td>{importe("Total", f)}</td>
+                      <td className="col-sec">{importe("RetencionISLR", f)}</td>
+                      <td><span className={"pill " + (cobrada(f) ? "ok" : "gr")}>{cobrada(f) ? "Cobrada" : "Por cobrar"}</span></td>
                       <td className="col-sec">{f.FechaCobro || "—"}</td>
-                      <td className="col-sec">{<CurrencyValue amount={f.Saldo} currency="VES">{admDinero(f.Saldo)}</CurrencyValue>}</td>
+                      <td className="col-sec">{importe("Saldo", f)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <Paginacion pagina={pager.pagina} paginas={pager.paginas} total={libroVentas.length} onIr={pager.ir} />
             <p className="tiny">Los montos del libro provienen de ADM_FACTURAS; si una factura cambia, el libro se recalcula al abrirlo. El CSV usa «;» y se abre directo en Excel.</p>
           </section>
         )}
@@ -198,160 +225,6 @@ export default function ComprasVentasPage() {
       </m.div>
 
       <p className="tiny"><Ic d={Icons.doc} /> Los libros y el cronograma se guardan en las pestañas ADM_COMPRAS, ADM_FACTURAS y ADM_DECLARACIONES del mismo libro de Google Sheets.</p>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────
-// Importación en lote del libro de compras:
-// CSV (, ; o tabulador) o columnas pegadas desde Excel.
-// ─────────────────────────────────────────
-
-const MAPA_COMPRAS: Record<string, string> = {
-  fecha: "Fecha", proveedor: "Proveedor", rif: "RIF", tipo: "Tipo", documento: "Documento",
-  "n de control": "NControl", "n control": "NControl", "n° de control": "NControl", "n° control": "NControl",
-  "no de control": "NControl", "n control.": "NControl",
-  base: "Base", "base imponible": "Base", iva: "IVA", "iva %": "IVA",
-  total: "Total", "retencion islr": "RetencionISLR", retencion: "RetencionISLR",
-  "n comprobante": "NComprobante", "n° comprobante": "NComprobante",
-  "forma de pago": "FormaPago", "forma pago": "FormaPago", banco: "Banco", concepto: "Concepto",
-};
-
-/** Normaliza un número copiado de Excel: 1.234,56 → 1234.56 · 1,234.56 → 1234.56. */
-function numeroImportado(s: string): number {
-  let t = String(s ?? "").replace(/[^\d.,-]/g, "").trim();
-  if (!t) return 0;
-  const tieneComa = t.includes(","), tienePunto = t.includes(".");
-  if (tieneComa && tienePunto) {
-    if (t.lastIndexOf(",") > t.lastIndexOf(".")) t = t.replace(/\./g, "").replace(",", ".");
-    else t = t.replace(/,/g, "");
-  } else if (tieneComa) {
-    const partes = t.split(",");
-    if (partes.length === 2 && partes[1].length <= 2) t = t.replace(",", ".");
-    else t = t.replace(/,/g, "");
-  }
-  const n = Number(t);
-  return Number.isFinite(n) && n >= 0 ? n : 0;
-}
-
-/** Normaliza una fecha: dd/mm/yyyy o dd-mm-yyyy → yyyy-mm-dd; yyyy-mm-dd queda igual. */
-function fechaImportada(s: string): string {
-  const t = String(s ?? "").trim();
-  let m = t.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/);
-  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  m = t.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})$/);
-  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-  return t;
-}
-
-function partirLinea(linea: string, delimitador: string): string[] {
-  const celdas: string[] = [];
-  let actual = "", entreComillas = false;
-  for (let i = 0; i < linea.length; i++) {
-    const ch = linea[i];
-    if (ch === '"') { if (entreComillas && linea[i + 1] === '"') { actual += '"'; i++; } else entreComillas = !entreComillas; }
-    else if (ch === delimitador && !entreComillas) { celdas.push(actual); actual = ""; }
-    else actual += ch;
-  }
-  celdas.push(actual);
-  return celdas.map((c) => c.trim());
-}
-
-function parsearCompras(texto: string): { filas: AdmRow[]; error: string } {
-  const lineas = texto.replace(/\r/g, "").split("\n").filter((l) => l.trim());
-  if (!lineas.length) return { filas: [], error: "Pega los datos o carga un CSV antes de importar." };
-  const delimitador = lineas[0].includes("\t") ? "\t" : lineas[0].split(";").length > lineas[0].split(",").length ? ";" : ",";
-  const primera = partirLinea(lineas[0], delimitador).map((c) => c.toLowerCase().replace(/\s+/g, " "));
-  const esEncabezado = primera.some((c) => c === "fecha" || c.includes("proveedor"));
-  const claves: string[] = [];
-  let desde = 0;
-  if (esEncabezado) {
-    primera.forEach((c) => claves.push(MAPA_COMPRAS[c] || ""));
-    desde = 1;
-  } else {
-    // Sin encabezado: orden esperado del libro de compras.
-    claves.push("Fecha", "Proveedor", "RIF", "Tipo", "Documento", "NControl", "Base", "IVA", "RetencionISLR", "FormaPago", "Banco", "Concepto");
-  }
-  const filas: AdmRow[] = [];
-  const sinFecha: string[] = [];
-  for (let i = desde; i < lineas.length; i++) {
-    const celdas = partirLinea(lineas[i], delimitador);
-    const fila: AdmRow = { Tipo: "Compra", Documento: "Factura", FormaPago: "Transferencia" };
-    celdas.forEach((celda, j) => {
-      const k = claves[j];
-      if (!k) return;
-      if (k === "Fecha") fila.Fecha = fechaImportada(celda);
-      else if (["Base", "IVA", "RetencionISLR"].includes(k)) fila[k] = numeroImportado(celda);
-      else fila[k] = celda;
-    });
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fila.Fecha ?? ""))) sinFecha.push(`línea ${i + 1}`);
-    if (String(fila.Proveedor ?? "").trim() || numeroImportado(String(fila.Base ?? ""))) filas.push(fila);
-  }
-  if (!filas.length) return { filas: [], error: "No se reconoció ninguna fila con proveedor o base imponible." };
-  return { filas, error: sinFecha.length ? `Filas con fecha ilegible (se revisarán al guardar): ${sinFecha.join(", ")}` : "" };
-}
-
-function ImportarCompras({ api, onCerrar }: { api: ReturnType<typeof useAdm>; onCerrar: () => void }) {
-  const { toast } = useToast();
-  const [texto, setTexto] = useState("");
-  const [importando, setImportando] = useState(false);
-  const [error, setError] = useState("");
-  const analisis = useMemo(() => parsearCompras(texto), [texto]);
-
-  async function importar() {
-    setError("");
-    setImportando(true);
-    let ok = 0, fallo = 0;
-    try {
-      for (const fila of analisis.filas) {
-        try {
-          await api.guardar("COMPRAS", fila);
-          ok++;
-        } catch {
-          fallo++;
-        }
-      }
-      toast(`Importación: ${ok} compra(s) guardada(s)${fallo ? ` · ${fallo} con error` : ""}`, fallo > 0);
-      if (ok) onCerrar();
-    } finally {
-      setImportando(false);
-    }
-  }
-
-  return (
-    <div className="overlay open" onMouseDown={(e) => { if (e.target === e.currentTarget && !importando) onCerrar(); }}>
-      <div className="modal wide">
-        <button type="button" className="modal-close" aria-label="Cerrar" onClick={onCerrar} disabled={importando}>×</button>
-        <h3>Importar libro de compras</h3>
-        <p className="tiny" style={{ color: "#6d6d72" }}>
-          Pega aquí las columnas copiadas de Excel (una compra por fila) o el contenido de un CSV.
-          Con encabezado se reconocen: Fecha, Proveedor, RIF, Tipo, Documento, N° de control, Base, IVA,
-          Retención ISLR, Forma de pago, Banco y Concepto. Sin encabezado se asume ese mismo orden.
-        </p>
-        <textarea
-          rows={10}
-          style={{ width: "100%", fontFamily: "monospace", fontSize: 12 }}
-          placeholder={"Fecha\tProveedor\tRIF\tBase\tIVA\tConcepto\n05/12/2026\tDistribuidora XYZ\tJ-00000000-0\t1.234,56\t221,22\tPapelería diciembre"}
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          disabled={importando}
-        />
-        {analisis.error && <p className="adm-notice error" role="alert">{analisis.error}</p>}
-        <p className="tiny">
-          {analisis.filas.length
-            ? <>Se reconocieron <b>{analisis.filas.length}</b> fila(s). Cada una se guarda en ADM_COMPRAS con su N° consecutivo.</>
-            : "Esperando datos…"}
-        </p>
-        {error && <p className="adm-form-error" role="alert">{error}</p>}
-        <div className="modal-actions">
-          <button type="button" className="btn sm ghost" onClick={onCerrar} disabled={importando}>Cancelar</button>
-          <button
-            type="button" className="btn sm"
-            disabled={importando || !analisis.filas.length}
-            onClick={() => void importar()}
-          >{importando ? "Importando…" : `Importar ${analisis.filas.length || ""}`}</button>
-        </div>
-      </div>
     </div>
   );
 }

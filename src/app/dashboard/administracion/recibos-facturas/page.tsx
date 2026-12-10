@@ -5,7 +5,8 @@ import { CurrencyValue } from "@/components/CurrencyTools";
  * Recibos y Facturación.
  *  · Recibos eventuales: trabajos sin factura, con retención de ISLR
  *    (2 % servicios · 1 % honorarios), referencia bancaria y voucher.
- *  · Facturación: control de facturas emitidas, cobradas y pendientes.
+ *  · Facturación: registro de facturas emitidas 2021-2026 con su estatus
+ *    (FacturasRegistro), cobradas y pendientes.
  *  · Pagos semanales: anticipos S1–S4 del mes tomados de la nómina
  *    (pestaña PAGOS) junto con los recibos eventuales del mes.
  */
@@ -13,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { m, useReducedMotion } from "motion/react";
 import SlideTabs from "@/components/SlideTabs";
 import AdmModule from "@/components/AdmModule";
+import FacturasRegistro from "@/components/FacturasRegistro";
 import { useAdm, useBancos } from "@/lib/adm-store";
 import { ADM_PORTALES, ADM_RETENCION_RECIBO, admCalcularFila, admDinero, type AdmRow } from "@/lib/adm";
 import { apiPost, getUrl } from "@/lib/api";
@@ -108,7 +110,6 @@ export default function RecibosFacturasPage() {
   const hoy = hoyCaracas();
 
   const recibos = api.datos.RECIBOS || [];
-  const facturas = useMemo(() => (api.datos.FACTURAS || []).map((f) => admCalcularFila("FACTURAS", f)), [api.datos.FACTURAS]);
 
   const kpiRecibos = useMemo(() => {
     const validos = recibos.filter((r) => String(r.Estado ?? "") !== "Anulado");
@@ -119,17 +120,6 @@ export default function RecibosFacturasPage() {
       cantidad: validos.length,
     };
   }, [recibos]);
-
-  const kpiFacturas = useMemo(() => {
-    const mes = MES_ACTUAL();
-    const cobradoMes = facturas.filter((f) => String(f.FechaCobro ?? "").startsWith(mes)).reduce((s, f) => s + numero(f.MontoCobrado), 0);
-    return {
-      total: facturas.reduce((s, f) => s + numero(f.Total), 0),
-      cobrado: facturas.reduce((s, f) => s + numero(f.MontoCobrado), 0),
-      porCobrar: facturas.filter((f) => String(f.Cobrada ?? "NO").toUpperCase() !== "SI").reduce((s, f) => s + numero(f.Saldo), 0),
-      cobradoMes,
-    };
-  }, [facturas]);
 
   return (
     <div className="adm-page">
@@ -208,24 +198,7 @@ export default function RecibosFacturasPage() {
           />
         )}
 
-        {pestana === "facturas" && (
-          <AdmModule
-            api={api}
-            coleccion="FACTURAS"
-            titulo="Registro de facturación"
-            descripcion="Todas las facturas emitidas: cuáles se cobraron, cuáles están pendientes, montos y años."
-            textoNuevo="+ Nueva factura"
-            busqueda="Buscar por cliente, factura, OT…"
-            panelSuperior={
-              <div className="cards">
-                <div className="card-kpi"><small>Total facturado</small><strong>{<CurrencyValue amount={kpiFacturas.total} currency="VES">{admDinero(kpiFacturas.total)}</CurrencyValue>}</strong></div>
-                <div className="card-kpi"><small>Cobrado</small><strong>{<CurrencyValue amount={kpiFacturas.cobrado} currency="VES">{admDinero(kpiFacturas.cobrado)}</CurrencyValue>}</strong></div>
-                <div className="card-kpi"><small>Por cobrar</small><strong>{<CurrencyValue amount={kpiFacturas.porCobrar} currency="VES">{admDinero(kpiFacturas.porCobrar)}</CurrencyValue>}</strong></div>
-                <div className="card-kpi"><small>Cobrado este mes</small><strong>{<CurrencyValue amount={kpiFacturas.cobradoMes} currency="VES">{admDinero(kpiFacturas.cobradoMes)}</CurrencyValue>}</strong></div>
-              </div>
-            }
-          />
-        )}
+        {pestana === "facturas" && <FacturasRegistro api={api} />}
 
         {pestana === "semanales" && <PagosSemanales api={api} user={user} conn={conn} />}
       </m.div>

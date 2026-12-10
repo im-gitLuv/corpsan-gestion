@@ -221,8 +221,35 @@ function admDef(coleccion) {
  return def;
 }
 function admSheet(coleccion) {
- const def=admDef(coleccion);
- return rfTable(def.hoja, def.campos.map(function(c){return c.key;}));
+ const def=admDef(coleccion),headers=def.campos.map(function(c){return c.key;}),h=ss().getSheetByName(def.hoja);
+ // Columnas nuevas de una pestaña ya creada: se insertan vacías en su sitio, sin perder los datos anteriores.
+ if(h)admAmpliarEncabezados(h,headers);
+ return rfTable(def.hoja,headers);
+}
+function admAmpliarEncabezados(h,headers) {
+ let ancho=h.getLastColumn();
+ if(ancho<1)return;
+ const actuales=h.getRange(1,1,1,ancho).getValues()[0].map(function(v){return String(v);});
+ while(actuales.length&&!actuales[actuales.length-1])actuales.pop();
+ if(actuales.length===headers.length&&actuales.every(function(v,i){return v===headers[i];}))return;
+ // Los encabezados ya escritos deben conservar su orden relativo dentro de los nuevos.
+ let j=0;
+ actuales.forEach(function(v){while(j<headers.length&&headers[j]!==v)j++;j++;});
+ if(j>headers.length)throw new Error('Encabezados incompatibles: '+h.getName());
+ for(let i=0,j=0;i<headers.length;i++){
+  if(j<actuales.length&&headers[i]===actuales[j]){j++;continue;}
+  if(i===0)h.insertColumnsBefore(1,1);
+  else if(i<ancho)h.insertColumnsAfter(i,1);
+  else if(i+1>h.getMaxColumns())h.insertColumnsAfter(h.getMaxColumns(),1);
+  if(i<ancho)ancho++;
+  h.getRange(1,i+1).setValue(headers[i]);
+ }
+}
+function admValores(headers,fila) {
+ return headers.map(function(k){
+  const v=fila[k]===undefined||fila[k]===null?'':fila[k];
+  return rfLiteral(typeof v==='number'?v:String(v));
+ });
 }
 function admValor(v) {
  if(v instanceof Date) return Utilities.formatDate(v, ss().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
@@ -270,14 +297,38 @@ function admSave(token,coleccion,datos) {
   const headers=def.campos.map(function(c){return c.key;});
   const target=existente?existente._fila:h.getLastRow()+1;
   if(target>h.getMaxRows())h.insertRowsAfter(h.getMaxRows(),target-h.getMaxRows());
-  const values=headers.map(function(k){
-   const v=fila[k]===undefined||fila[k]===null?'':fila[k];
-   return rfLiteral(typeof v==='number'?v:String(v));
-  });
-  h.getRange(target,1,1,headers.length).setNumberFormat('@').setValues([values]);
+  h.getRange(target,1,1,headers.length).setNumberFormat('@').setValues([admValores(headers,fila)]);
   admAudit(usuario,existente?'EDITAR':'CREAR',coleccion,String(fila.ID),existente||null,fila);
   SpreadsheetApp.flush();
   return {ok:true,msg:existente?'Registro actualizado':'Registro creado',id:String(fila.ID)};
+ } finally { lock.releaseLock(); }
+}
+// Importación en lote: una sola escritura para todas las filas válidas. Si alguna
+// falla no se guarda nada; lo ya registrado se omite en vez de duplicarse y solo se
+// completa, en su misma fila, con los campos que le faltaban.
+function admImport(token,coleccion,filas,fuente) {
+ const usuario=finSesion(token);
+ const def=admDef(coleccion);
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try {
+  const res=admPrepararImportacion(coleccion,Array.isArray(filas)?filas:[],admRows(coleccion),rfToday());
+  if(res.errores.length)return {ok:false,msg:'No se guardó nada: corrige las filas señaladas e importa de nuevo.',totalErrores:res.errores.length,errores:res.errores.slice(0,25)};
+  const completadas=res.completadas||[];
+  if(!res.filas.length&&!completadas.length)return {ok:true,creadas:0,omitidas:res.duplicadas.length,completadas:0,msg:'Todos los registros ya estaban guardados.'};
+  const h=admSheet(coleccion),headers=def.campos.map(function(c){return c.key;});
+  // Cada registro completado se reescribe en la fila donde está: se comprueba antes de tocar nada.
+  completadas.forEach(function(fila){
+   if(String(h.getRange(fila._fila,1,1,1).getValue())!==String(fila.ID))throw new Error('El registro '+fila.ID+' cambió de sitio. Actualiza la lista y vuelve a importar.');
+  });
+  completadas.forEach(function(fila){h.getRange(fila._fila,1,1,headers.length).setNumberFormat('@').setValues([admValores(headers,fila)]);});
+  if(res.filas.length){
+   const desde=h.getLastRow()+1,hasta=desde+res.filas.length-1;
+   if(hasta>h.getMaxRows())h.insertRowsAfter(h.getMaxRows(),hasta-h.getMaxRows());
+   h.getRange(desde,1,res.filas.length,headers.length).setNumberFormat('@').setValues(res.filas.map(function(fila){return admValores(headers,fila);}));
+  }
+  admAudit(usuario,'IMPORTAR',coleccion,(res.filas.length+completadas.length)+' registro(s)',null,{fuente:String(fuente||''),creadas:res.filas.length,omitidas:res.duplicadas.length,completadas:completadas.map(function(f){return f.ID;}),ids:res.filas.map(function(f){return f.ID;})});
+  SpreadsheetApp.flush();
+  return {ok:true,creadas:res.filas.length,omitidas:res.duplicadas.length,completadas:completadas.length,msg:'Importación guardada: '+res.filas.length+' registro(s) nuevo(s)'+(completadas.length?' y '+completadas.length+' completado(s).':'.')};
  } finally { lock.releaseLock(); }
 }
 function admDel(token,coleccion,id) {
