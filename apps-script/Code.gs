@@ -2846,10 +2846,17 @@ function admPad(n, ancho) {
 }
 /** Vista previa del siguiente código (comunicaciones: CS-2026-[I|E]-[OP|AD|DIR]-00042). */
 function admSiguiente(coleccion, filas, hoy) {
+    return admSiguienteEn(coleccion, filas, hoy);
+}
+/**
+ * Siguiente código para una fecha dada: el consecutivo se reinicia cada año,
+ * así que el año es el de la fecha del documento (no el de hoy).
+ */
+function admSiguienteEn(coleccion, filas, fecha) {
     const def = ADM_COLECCIONES[coleccion];
     if (!def || !def.consecutivo)
         return "";
-    const anio = Number(String(hoy).slice(0, 4)) || 2000;
+    const anio = Number(String(fecha).slice(0, 4)) || 2000;
     const n = admConsecutivo(filas, def.consecutivo.campo, def.consecutivo.prefijo, anio) + 1;
     const cuerpo = def.consecutivo.comunicacion ? "[I|E]-[OP|AD|DIR]-" : "";
     return def.consecutivo.prefijo + "-" + anio + "-" + cuerpo + admPad(n, def.consecutivo.ancho);

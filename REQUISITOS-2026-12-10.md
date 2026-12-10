@@ -85,3 +85,22 @@ Las pruebas usan datos de ejemplo y hojas simuladas: no escriben en Google.
 
 - Ejecutar la carga en el sistema real (pasos anteriores) y cotejar el resultado.
 - Antes de importar, conviene descargar una copia de la hoja (Archivo → Descargar → .xlsx).
+
+## Segunda sesión del 10/12/2026 — códigos por año y membrete único
+
+**Código del recibo eventual (y de toda colección con consecutivo).** La vista previa del formulario reacciona al año de la fecha elegida (`REC-2027-0001` para una fecha de 2027). El número es único por año y se reinicia con cada año nuevo; el guardado ya asignaba el año de la fecha del documento. Vale para recibos, compras, proveedores, cotizaciones, órdenes, facturas, declaraciones, pólizas, solidaridad, comunicaciones y requisiciones.
+
+**Membrete de los imprimibles.** Un solo lenguaje visual inspirado en `AUTORIZACION ENTREGA DOCUMENTOS MODELO MEMBRETE.docx` (no es una copia): banda gris con ondas amarilla y plateada, logotipo, y pie con teléfono, correos y dirección. Se quitó el rótulo «CORPOSAN» del recibo eventual. La información de los documentos no cambia; solo se añade el pie con los datos de contacto tomados del propio modelo.
+
+Criterios comprobados:
+
+| Criterio | Evidencia |
+|---|---|
+| La vista previa cambia con el año de la fecha | En demo: 2027 → `REC-2027-0001`, 2025 → `REC-2025-0001`, 2024 → `REC-2024-0001` |
+| El número es único y reinicia por año al guardar | En demo: `REC-2026-0001`, `REC-2027-0001`, `REC-2027-0002`; pruebas en `scripts/test-administracion.cjs` (`admSiguienteEn` y `admPreparar` con fecha de otro año) |
+| Un mismo membrete en todos los imprimibles | Revisión visual en modo demo de los seis: recibo de nómina, recibo eventual, ficha de Talento Humano, ficha de requisición y conciliación (vista/PDF y HTML) |
+| La información de los documentos no cambia | Mismos campos, totales, textos y firmas que antes; pruebas existentes sin cambios |
+
+Límites: la vista de impresión se comprobó simulando las reglas de impresión en pantalla, no con una hoja impresa. El recibo de nómina y la ficha de Talento Humano siguen ocupando dos hojas, como antes (el membrete es un poco más alto que el encabezado anterior).
+
+Publicación: solo interfaz. No se requiere publicar el backend.

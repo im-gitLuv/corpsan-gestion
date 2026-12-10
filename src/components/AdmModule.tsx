@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Ic, Icons } from "@/components/icons";
 import Paginacion, { usePaginacion } from "@/components/Paginacion";
 import { useToast } from "@/components/Toaster";
-import { ADM_COLECCIONES, ADM_RETENCION_RECIBO, admDinero, admImporte, admMoneda, admR4, type AdmCampo, type AdmRow } from "@/lib/adm";
+import { ADM_COLECCIONES, ADM_RETENCION_RECIBO, admDinero, admImporte, admMoneda, admR4, admSiguienteEn, type AdmCampo, type AdmRow } from "@/lib/adm";
 import { admEtiqueta, type AdmApi } from "@/lib/adm-store";
 import NumberInput from "@/components/NumberInput";
 
@@ -177,7 +177,7 @@ export default function AdmModule({
         coleccion={coleccion}
         fila={modal.fila}
         prefill={modal.fila ? null : prefill}
-        siguiente={api.siguiente[coleccion] || ""}
+        filas={api.datos[coleccion] || []}
         bancos={bancos}
         guardando={guardando}
         onCerrar={() => setModal({ abierto: false, fila: null })}
@@ -284,13 +284,13 @@ function AdmFicha({ coleccion, fila, onCerrar, onEditar }: {
 // Formulario modal dirigido por el mismo esquema
 // ─────────────────────────────────────────────
 function AdmForm({
-  abierto, coleccion, fila, prefill, siguiente, bancos, guardando, onCerrar, onEnviar,
+  abierto, coleccion, fila, prefill, filas, bancos, guardando, onCerrar, onEnviar,
 }: {
   abierto: boolean;
   coleccion: string;
   fila: AdmRow | null;
   prefill?: AdmRow | null;
-  siguiente: string;
+  filas: AdmRow[];
   bancos?: string[];
   guardando: boolean;
   onCerrar: () => void;
@@ -435,12 +435,13 @@ function AdmForm({
   function valorAutogenerado(key: string): string {
     if (key === "ID") {
       if (fila) return String(fila.ID ?? "");
+      // El consecutivo se reinicia cada año: la vista previa sigue el año de la fecha del documento.
+      const previo = admSiguienteEn(coleccion, filas, String(form.Fecha ?? "") || new Date().toISOString());
       if (coleccion === "COMUNICACIONES") {
-        const anio = String(form.Fecha ?? "").slice(0, 4) || String(new Date().getFullYear());
-        const num = String(siguiente).split("-").pop() || "00000";
-        return `CS-${anio}-${form.Direccion || "I"}-${form.Departamento || "AD"}-${num}`;
+        const num = previo.split("-").pop() || "00000";
+        return `CS-${previo.split("-")[1] || ""}-${form.Direccion || "I"}-${form.Departamento || "AD"}-${num}`;
       }
-      return siguiente || "Se asigna al guardar";
+      return previo || "Se asigna al guardar";
     }
     // Totales y netos en vivo mientras se escribe el formulario.
     const numero = (k: string) => Number(form[k] === "" || form[k] === undefined ? 0 : form[k]) || 0;

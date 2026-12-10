@@ -12,6 +12,7 @@ import { useData } from "@/lib/store";
 import { DISTRIBUCION_NOMINA, distribucionDesde, fmtPct, fechaIngresoIVSS } from "@/lib/nomina";
 import { docsCompletos } from "@/lib/columns";
 import type { Empleado } from "@/lib/types";
+import { Membrete, MembretePie } from "@/components/Membrete";
 
 export default function FichaPage() {
   return (
@@ -63,13 +64,7 @@ function Ficha() {
       </div>
 
       <div className="recibo-sheet ficha-sheet">
-        <div className="rcb-head">
-          <img src="/logo-santamaria.png" alt="" className="rcb-logo" />
-          <div className="rcb-empresa">
-            <b>CORPORACIÓN SANTAMARIA, C.A.</b>
-            <span>RIF: J-31290505-0</span>
-          </div>
-        </div>
+        <Membrete lineas={["RIF: J-31290505-0"]} />
 
         <div className="rcb-titulo">
           <div><b>FICHA DE DATOS DEL PERSONAL</b></div>
@@ -189,6 +184,7 @@ function Ficha() {
         <p className="rcb-pie">
           Ficha generada por CS Gestión el {new Date().toLocaleDateString("es-VE", { day: "2-digit", month: "long", year: "numeric" })} · Diseño piloto sujeto a actualización
         </p>
+        <MembretePie />
       </div>
     </div>
   );

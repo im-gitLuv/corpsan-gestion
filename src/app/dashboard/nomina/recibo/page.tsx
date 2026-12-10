@@ -14,6 +14,7 @@ import {
   calcNomina, anticipoSemanas, fmtBs, fmtPct, fmtCedula, fmtFechaRecibo, rangoPeriodo, mesNombre,
   fechaIngresoIVSS, type Pago,
 } from "@/lib/nomina";
+import { Membrete, MembretePie } from "@/components/Membrete";
 
 export default function ReciboPage() {
   return (
@@ -132,14 +133,8 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
 
   return (
     <div className="recibo-sheet">
-      {/* Encabezado */}
-      <div className="rcb-head">
-        <img src="/logo-santamaria.png" alt="" className="rcb-logo" />
-        <div className="rcb-empresa">
-          <b>CORPORACIÓN SANTAMARIA, C.A.</b>
-          <span>RIF: J-31290505-0</span>
-        </div>
-      </div>
+      {/* Encabezado: membrete común del sistema */}
+      <Membrete lineas={["RIF: J-31290505-0"]} />
 
       <div className="rcb-titulo">
         <div><b>RECIBO DE PAGO MES</b></div>
@@ -256,6 +251,7 @@ function ReciboHoja({ pago, fechaIngreso }: { pago: Pago; fechaIngreso: string }
       </div>
 
       <p className="rcb-pie">Tasa BCV aplicada: {fmtBs(tasa)} Bs/USD (congelada al cierre de {mesNombre(String(pago.Periodo))})</p>
+      <MembretePie />
     </div>
   );
 }

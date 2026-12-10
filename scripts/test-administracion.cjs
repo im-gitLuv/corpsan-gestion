@@ -47,6 +47,17 @@ assert.equal(a.admConsecutivo(filas, 'ID', 'CS', 2025), 999);
 assert.equal(a.admConsecutivo(filas, 'ID', 'OT', 2026), 31);
 assert.equal(a.admSiguiente('COMUNICACIONES', filas, '2026-11-12'), 'CS-2026-[I|E]-[OP|AD|DIR]-00008');
 assert.equal(a.admSiguiente('ORDENES', filas, '2026-11-12'), 'OT-2026-0032');
+// El consecutivo se reinicia cada año y sigue el año de la fecha del documento.
+const recibos = [{ ID: 'REC-2026-0003' }, { ID: 'REC-2025-0040' }, { ID: 'REC-2024-0012' }];
+assert.equal(a.admSiguienteEn('RECIBOS', recibos, '2026-12-10'), 'REC-2026-0004');
+assert.equal(a.admSiguienteEn('RECIBOS', recibos, '2027-01-05'), 'REC-2027-0001');
+assert.equal(a.admSiguienteEn('RECIBOS', recibos, '2025-06-01'), 'REC-2025-0041');
+assert.equal(a.admSiguienteEn('COMUNICACIONES', filas, '2027-02-01'), 'CS-2027-[I|E]-[OP|AD|DIR]-00001');
+// Sin registros previos el primero de cada año es 0001; guardar usa el año de su propia fecha.
+assert.equal(a.admSiguienteEn('RECIBOS', [], '2027-03-03'), 'REC-2027-0001');
+const guardado = a.admPreparar('RECIBOS', { Fecha: '2025-05-02', Nombre: 'X', Cedula: '1', RIF: '1', Tipo: 'Servicio', PctRetencion: 0.02, Concepto: 'x', Monto: 10, Referencia: 'r' }, recibos, '2026-12-10');
+assert.equal(guardado.error, '');
+assert.equal(guardado.fila.ID, 'REC-2025-0041');
 assert.equal(a.admCodigoComunicacion(2026, 'E', 'DIR', 42, 5), 'CS-2026-E-DIR-00042');
 assert.equal(a.admPad(7, 5), '00007');
 

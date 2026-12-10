@@ -193,3 +193,17 @@ Publicación: actualizar y publicar la implementación existente de Apps Script 
 El registro de facturación guarda todos los datos de la relación histórica de facturas, agrupados en apartados (factura, servicio, montos, cobro y contabilidad PDVSA), y cada campo sigue editable. «Importar» lee un archivo CSV o columnas pegadas de Excel: si una fila tiene errores no se guarda nada, lo ya registrado no se duplica y recibe los campos que le faltaban, y cada carga queda en la bitácora. El registro tiene filtros por año, estatus y cliente, totales por moneda, resumen por estatus y año, búsqueda y paginación.
 
 Detalles, formato del archivo y pasos de la carga: [REQUISITOS-2026-12-10.md](REQUISITOS-2026-12-10.md). Publicación: primero el backend (`Code.gs`, nueva versión de la misma implementación) y después la interfaz; la primera apertura de una pestaña `ADM_FACTURAS` anterior añade las columnas nuevas sin tocar los datos guardados.
+
+## Códigos por año y membrete único de los imprimibles 10/12/2026
+
+Los códigos de las colecciones con consecutivo (`REC-2026-0001`, compras, cotizaciones, órdenes, requisiciones, comunicaciones…) se reinician cada año: el número es único dentro de su año. En el formulario «Nuevo», la vista previa del código sigue el año de la **Fecha** del documento; al guardar se asigna el definitivo con ese mismo año, así que solo existe un `0001` por año.
+
+Todos los documentos imprimibles llevan un mismo membrete, inspirado en el modelo de carta de la empresa: banda gris superior con ondas amarilla y plateada y el logotipo, y pie de página con teléfono, correos y dirección. La información de cada documento no cambia. Lo usan el recibo de nómina, el recibo eventual, la ficha de Talento Humano, la ficha de requisición y la conciliación bancaria (vista, PDF y descarga HTML).
+
+Para un imprimible nuevo:
+
+- Página que se imprime desde la app: pon `<Membrete lineas={["RIF: J-31290505-0"]} />` al inicio de la hoja (`div.recibo-sheet`) y `<MembretePie />` al final (`@/components/Membrete`).
+- Documento armado como HTML: usa `membreteDocumento(titulo, cuerpo, estilos, "letter" | "a4-horizontal", lineas)` de `@/lib/membrete`; incluye logo, estilos y pie, y funciona guardado en disco.
+- Si cambia el logotipo (`public/logo-santamaria.png`), ejecuta `node scripts/build-logo-data.cjs` para renovar la copia embebida.
+
+Publicación: solo interfaz (el cambio de `Code.gs` es de sincronización, sin cambios de comportamiento; puede publicarse en la próxima ocasión).

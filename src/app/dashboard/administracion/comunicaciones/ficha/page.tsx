@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAdm, admEtiqueta } from "@/lib/adm-store";
 import { type AdmRow } from "@/lib/adm";
 import "../../administracion.css";
+import { Membrete, MembretePie } from "@/components/Membrete";
 
 export default function FichaRequisicionPage() {
   return (
@@ -81,13 +82,7 @@ function Ficha() {
       </div>
 
       <div className="recibo-sheet">
-        <div className="rcb-head">
-          <img src="/logo-santamaria.png" alt="" className="rcb-logo" />
-          <div className="rcb-empresa">
-            <b>CORPORACIÓN SANTAMARÍA, C.A.</b>
-            <span>RIF J-31290505-0 · Maturín, Estado Monagas</span>
-          </div>
-        </div>
+        <Membrete lineas={["RIF J-31290505-0 · Maturín, Estado Monagas"]} />
         <div className="rcb-titulo">
           <div className="rcb-mes">FICHA DE REQUISICIÓN · {String(datos.Modelo).toUpperCase()}</div>
           <div className="rcb-rango">{String(datos.ID)} · {String(datos.Fecha)}</div>
@@ -149,6 +144,7 @@ function Ficha() {
         <div className="rcb-pie">
           CorpSan · Gestión Administrativa · consecutivo anual único por empresa.
         </div>
+        <MembretePie />
       </div>
     </div>
   );

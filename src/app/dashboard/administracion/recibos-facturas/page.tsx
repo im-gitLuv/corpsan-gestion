@@ -1,5 +1,6 @@
 "use client";
 import { CurrencyValue } from "@/components/CurrencyTools";
+import { membreteDocumento } from "@/lib/membrete";
 
 /**
  * Recibos y Facturación.
@@ -44,29 +45,14 @@ const fechaLarga = (v: unknown) => {
 /**
  * Recibo de pago imprimible (PDF): abre una ventana lista para
  * «Imprimir / Guardar como PDF» del navegador, igual que el recibo de nómina.
+ * Lleva el membrete común de los imprimibles del sistema.
  */
 function imprimirRecibo(r: AdmRow) {
   const calc = admCalcularFila("RECIBOS", r);
   const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch] as string));
   const filaHtml = (k: string, v: unknown) => `<tr><th>${esc(k)}</th><td>${esc(v) || "—"}</td></tr>`;
   const dinero = (v: unknown) => `Bs ${admDinero(v)}`;
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo ${esc(r.ID)}</title><style>
-  * { box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; margin: 32px; color: #1c1c1e; }
-  .marca { display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid #FDB913; padding-bottom: 12px; }
-  .marca h1 { margin: 0; font-size: 20px; letter-spacing: 1px; }
-  .marca small { color: #6d6d72; }
-  h2 { margin: 26px 0 6px; font-size: 16px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  th, td { border: 1px solid #d9d9de; padding: 8px 10px; text-align: left; font-size: 13px; }
-  th { background: #f5f5f7; width: 220px; }
-  .totales td { font-weight: 700; }
-  .pie { margin-top: 28px; font-size: 11px; color: #6d6d72; }
-  .firmas { display: flex; gap: 60px; margin-top: 56px; }
-  .firmas div { flex: 1; border-top: 1px solid #1c1c1e; text-align: center; padding-top: 6px; font-size: 12px; }
-  @media print { body { margin: 14mm; } }
-  </style></head><body>
-  <div class="marca"><h1>CORPOSAN · Corporación Santamaría, C.A.</h1><small>RIF J-31290505-0 · Maturín, Edo. Monagas</small></div>
+  const html = membreteDocumento(`Recibo ${esc(r.ID)}`, `
   <h2>Recibo de pago ${esc(r.ID)}</h2>
   <table>
     ${filaHtml("Fecha", fechaLarga(r.Fecha))}
@@ -88,9 +74,16 @@ function imprimirRecibo(r: AdmRow) {
   </table>
   ${r.Observaciones ? `<h2>Observaciones</h2><p style="font-size:13px">${esc(r.Observaciones)}</p>` : ""}
   <div class="firmas"><div>Paga · Corporación Santamaría, C.A.</div><div>Recibe conforme · ${esc(r.Nombre)}</div></div>
-  <p class="pie">Documento generado por CorpSan Gestión el ${fechaLarga(new Date().toISOString().slice(0, 10))}. Usa «Imprimir / Guardar como PDF» del navegador para archivarlo.</p>
-  <script>window.onload = function () { window.print(); };</script>
-  </body></html>`;
+  <p class="pie">Documento generado por CorpSan Gestión el ${fechaLarga(new Date().toISOString().slice(0, 10))}. Usa «Imprimir / Guardar como PDF» del navegador para archivarlo.</p>`, `
+  h2 { margin: 20px 0 6px; font-size: 15px; border-left: 5px solid #F6B40E; padding-left: 10px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { border: 1px solid #d9d9de; padding: 8px 10px; text-align: left; font-size: 13px; }
+  th { background: #f5f5f7; width: 220px; }
+  .totales td { font-weight: 700; }
+  .pie { margin-top: 28px; font-size: 11px; color: #6d6d72; }
+  .firmas { display: flex; gap: 60px; margin-top: 56px; }
+  .firmas div { flex: 1; border-top: 1px solid #1c1c1e; text-align: center; padding-top: 6px; font-size: 12px; }
+  `, "letter", ["RIF J-31290505-0 · Maturín, Edo. Monagas"]).replace("</body>", "<script>window.onload = function () { window.print(); };</script></body>");
   const w = window.open("", "_blank");
   if (!w) { window.alert("El navegador bloqueó la ventana del recibo. Permite las ventanas emergentes para generar el PDF."); return; }
   w.document.write(html);
