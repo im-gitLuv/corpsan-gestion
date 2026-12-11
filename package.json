@@ -5,7 +5,7 @@
   "description": "CorpSan — Sistema de Gestión Administrativa · Corporación Santamaría, C.A.",
   "scripts": {
     "sync:domain": "node scripts/sync-domain.cjs",
-    "test": "node scripts/test-requirements.cjs && node scripts/test-auth.cjs && node scripts/test-payroll-dates.cjs && node scripts/test-nomina.cjs && node scripts/test-finanzas.cjs && node scripts/test-logos-passwords.cjs && node scripts/test-movement-detail.cjs && node scripts/test-administracion.cjs && node scripts/test-adm-import.cjs && node scripts/test-finance-filters.cjs && node scripts/test-finance-controls.cjs && node scripts/test-exchange.cjs && node scripts/test-numeric-input.cjs",
+    "test": "node scripts/test-requirements.cjs && node scripts/test-auth.cjs && node scripts/test-payroll-dates.cjs && node scripts/test-nomina.cjs && node scripts/test-finanzas.cjs && node scripts/test-logos-passwords.cjs && node scripts/test-movement-detail.cjs && node scripts/test-administracion.cjs && node scripts/test-adm-import.cjs && node scripts/test-finance-filters.cjs && node scripts/test-finance-controls.cjs && node scripts/test-exchange.cjs && node scripts/test-numeric-input.cjs && node scripts/test-fin-carga.cjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start"

@@ -1,5 +1,5 @@
 // Fuente compartida con Apps Script mediante scripts/sync-domain.cjs.
-import type { FinanzasData, Movimiento, CuentaFin } from './finanzas';
+import type { FinanzasData, Movimiento, CuentaFin, CategoriaFin } from './finanzas';
 
 export function civilDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('Fecha inválida');
@@ -190,4 +190,92 @@ export function bankForDeletion(data:FinanzasData,account:string){
  const count=data.movimientos.filter(r=>String(r.Cuenta)===String(account)).length;
  if(count)throw new Error('Este banco tiene '+count+' movimiento(s) registrado(s). No se puede eliminar porque se perdería su vínculo con los saldos y reportes.');
  return row;
+}
+
+// ── Carga por lotes e importación de extractos bancarios ─────────────────────
+// Las mismas reglas que finSave para un movimiento individual, aplicadas a una
+// lista. Comparte validación entre el navegador (vista previa) y el backend
+// (finBatch), de modo que lo que se previsualiza es lo que se guarda.
+export interface FinBatchEntrada {
+  Fecha: string; Cuenta: string; Tipo: string; Monto: number | string;
+  Referencia?: string; Concepto?: string; Contraparte?: string; Metodo?: string;
+  Factura?: string; Codigo?: string; Conciliado?: string; Revision?: string;
+  _linea?: number;
+}
+export interface FinBatchResultado {
+  filas: Movimiento[];
+  duplicadas: number;
+  errores: Array<{ linea: number; msg: string }>;
+}
+/** Importe de un lote: número ya canónico o texto con separadores («1.234,56» → 1234.56). */
+export function montoImportado(v: number | string): number {
+  if (typeof v === 'number') return v;
+  let t = String(v ?? '').replace(/[^\d.,-]/g, '').trim();
+  if (!t) return 0;
+  if (t.lastIndexOf(',') > t.lastIndexOf('.')) t = t.replace(/\./g, '').replace(',', '.');
+  else t = t.replace(/,/g, '');
+  const n = Number(t);
+  return Number.isFinite(n) ? n : 0;
+}
+/** Normaliza el estado de conciliación tal como lo guarda la hoja (Sí/No/Pendiente). */
+export function conciliadoImportado(v: unknown): string {
+  const n = normalizedText(v);
+  if (!n || n === 'PENDIENTE' || n === 'PEND') return 'Pendiente';
+  if (n === 'SI' || n === 'YES' || n === 'CONCILIADO') return 'Sí';
+  if (n === 'NO' || n === 'NO CONCILIADO') return 'No';
+  throw new Error('Estado de conciliación no válido: usa Sí, No o Pendiente');
+}
+export function finBatchPlan(
+  entradas: FinBatchEntrada[], cuentas: CuentaFin[], categorias: CategoriaFin[],
+  existentes: Movimiento[], opciones: { inicioControl: string; fuente?: string; nuevoId: () => string },
+): FinBatchResultado {
+  const filas: Movimiento[] = [];
+  const errores: Array<{ linea: number; msg: string }> = [];
+  let duplicadas = 0;
+  const esDuplicado = (Fecha: string, Cuenta: string, Tipo: string, Monto: number, Referencia: string) =>
+    existentes.some(r => r.Fecha === Fecha && r.Cuenta === Cuenta && r.Tipo === Tipo && Number(r.Monto) === Monto && String(r.Referencia) === Referencia)
+    || filas.some(r => r.Fecha === Fecha && r.Cuenta === Cuenta && r.Tipo === Tipo && Number(r.Monto) === Monto && String(r.Referencia) === Referencia);
+  (Array.isArray(entradas) ? entradas : []).forEach((entrada, i) => {
+    const linea = Number(entrada && entrada._linea) || i + 1;
+    const fail = (msg: string) => errores.push({ linea, msg });
+    const Fecha = String(entrada?.Fecha ?? '').trim();
+    const Cuenta = String(entrada?.Cuenta ?? '').trim();
+    const Tipo = String(entrada?.Tipo ?? '').trim().toUpperCase();
+    const Concepto = String(entrada?.Concepto ?? '').trim();
+    const Monto = Math.round(montoImportado(entrada?.Monto ?? '') * 1e6) / 1e6;
+    // Filas completamente en blanco no cuentan como error ni como duplicado.
+    if (!Fecha && !Cuenta && !Concepto && !(montoImportado(entrada?.Monto ?? '') > 0)) return;
+    let ok = true;
+    try { civilDate(Fecha); } catch { fail('Fecha inválida: usa el formato yyyy-mm-dd'); ok = false; }
+    if (ok && Fecha < String(opciones.inicioControl)) { fail('La fecha es anterior al inicio del control financiero (' + opciones.inicioControl + ')'); ok = false; }
+    const cuenta = cuentas.find(c => String(c.Cuenta) === Cuenta);
+    if (!Cuenta || !cuenta || !cuenta.Banco || !accountKind(cuenta)) { fail('Cuenta no registrada o incompleta (banco y titularidad)'); ok = false; }
+    if (Tipo !== 'ENTRADA' && Tipo !== 'SALIDA') { fail('El tipo debe ser ENTRADA o SALIDA'); ok = false; }
+    if (!Number.isFinite(Monto) || Monto <= 0) { fail('Monto inválido: debe ser mayor que cero (acepta punto o coma decimal)'); ok = false; }
+    if (!Concepto) { fail('Falta el concepto'); ok = false; }
+    let Conciliado = 'Pendiente';
+    try { Conciliado = conciliadoImportado(entrada?.Conciliado || 'Pendiente'); }
+    catch (e) { fail((e as Error).message); ok = false; }
+    const Codigo = String(entrada?.Codigo ?? '').trim();
+    if (ok && Codigo) {
+      try { validateMovementCategory({ Codigo, Tipo: Tipo as Movimiento['Tipo'] }); }
+      catch (e) { fail((e as Error).message); ok = false; }
+      if (ok && !categorias.some(c => String(c.Codigo) === Codigo && c.Tipo === Tipo)) { fail('El código ' + Codigo + ' no corresponde al tipo de movimiento ' + Tipo); ok = false; }
+    }
+    if (!ok) return;
+    const Referencia = String(entrada?.Referencia ?? '').trim();
+    if (esDuplicado(Fecha, Cuenta, Tipo, Monto, Referencia)) { duplicadas++; return; }
+    const met = String(entrada?.Metodo ?? '').trim();
+    filas.push({
+      ID: opciones.nuevoId(), Fecha, Cuenta, Tipo: Tipo as Movimiento['Tipo'], Monto, Referencia, Concepto,
+      Contraparte: String(entrada?.Contraparte ?? '').trim(),
+      Metodo: met ? paymentMethod(met) : '',
+      Factura: String(entrada?.Factura ?? '').trim(),
+      Codigo, Conciliado, Origen: 'WebApp',
+      Fuente: opciones.fuente || 'Registro manual',
+      Revision: String(entrada?.Revision ?? '').trim(),
+      TraspasoID: '', Actualizado: new Date().toISOString(),
+    });
+  });
+  return { filas, duplicadas, errores };
 }

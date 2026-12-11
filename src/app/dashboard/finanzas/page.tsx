@@ -14,13 +14,16 @@ import { FIN_DEMO, flujos, mesesFin, montoFin, saldoBase, redondearFin, finMes, 
 import ReportesFinancieros from "@/components/ReportesFinancieros";
 import Link from 'next/link';
 import {AccountOptions,BankBadge} from '@/components/BankAccounts';
-import {withFinanceCategories,emptyFinance,isOwnTransfer,validateMovementCategory} from '@/lib/business';
+import {withFinanceCategories,emptyFinance,isOwnTransfer,validateMovementCategory,finBatchPlan,type FinBatchEntrada} from '@/lib/business';
 import SaldosFinancieros from "@/components/SaldosFinancieros";
 import {PAYMENT_METHODS,paymentMethod,methodTotals,accountKind,bankName,incompleteMovement,accountBalance} from "@/lib/business";
 import CalendarioFinanciero from "@/components/CalendarioFinanciero";
 import FinanzasSkeleton from "@/components/FinanzasSkeleton";
 import SlideTabs from "@/components/SlideTabs";
 import Desplegable from "@/components/Desplegable";
+import FinCargaLote from "@/components/FinCargaLote";
+import FinImportarCsv from "@/components/FinImportarCsv";
+import FinExportarExcel from "@/components/FinExportarExcel";
 import {EMPTY_MOVEMENT_FILTERS,filterMovementDetail} from "@/lib/movement-detail";
 import "./finanzas.css";
 
@@ -37,6 +40,7 @@ export default function Finanzas() {
   const [metodo,setMetodo]=useState("");
   const [pagina,setPagina] = useState(1), [orden,setOrden] = useState<"Fecha"|"Codigo">("Fecha");
   const [edit,setEdit] = useState<Movimiento|null>(null), [saving,setSaving] = useState(false), [formError,setFormError] = useState("");
+  const [lote,setLote] = useState(false), [importar,setImportar] = useState(false);
   const configured = isConfigured();
   useEffect(()=>{if(new URLSearchParams(window.location.search).get("panel")==="gerencia")setPanel("gerencia");},[]);
   const cargar = useCallback(async () => {
@@ -101,6 +105,22 @@ export default function Finanzas() {
       setEdit(null);
     } catch(e) {setFormError((e as Error).message);} finally {setSaving(false);}
   }
+  // Guardado de lotes e importaciones CSV: una sola llamada para muchas filas.
+  async function guardarLote(entradas:FinBatchEntrada[],fuente:string):Promise<string>{
+    if(!data)throw new Error("Sin datos financieros");
+    if(configured){
+      const r=await apiPost({action:"fin_batch",token:user?.token,filas:entradas,fuente});
+      if(!r.ok)throw new Error(r.msg||"No se pudo guardar el lote");
+      await cargar();
+      return r.msg||`Lote guardado: ${r.creadas} movimiento(s) nuevo(s).`;
+    }
+    const plan=finBatchPlan(entradas,data.cuentas,data.categorias,data.movimientos,{inicioControl:String(data.control.FechaSaldoInicial),fuente,nuevoId:()=>"demo-"+crypto.randomUUID()});
+    if(plan.errores.length)throw new Error("No se guardó nada: corrige las filas señaladas e intenta de nuevo.");
+    if(!plan.filas.length)return "Todos los movimientos ya estaban registrados.";
+    const updated={...data,movimientos:[...data.movimientos,...plan.filas]};
+    setData(updated);localStorage.setItem("cs_demo_finanzas",JSON.stringify(updated));
+    return `Lote guardado: ${plan.filas.length} movimiento(s) nuevo(s)${plan.duplicadas?` · ${plan.duplicadas} ya estaban.`:"."}`;
+  }
   async function borrar(r:Movimiento) {
     if(!data||saving)return;
     const mitad=r.TraspasoID&&data.movimientos.some(x=>x.ID!==r.ID&&x.TraspasoID===r.TraspasoID);
@@ -127,7 +147,7 @@ export default function Finanzas() {
     return <label>{label}<input type={kind} value={String(edit?.[k]??"")} required={required} disabled={!!historico} onChange={e=>setEdit(edit?{...edit,[k]:e.target.value}:null)}/></label>;
   }
   return <div className="finance" aria-busy={loading}>
-    <div className="fin-heading"><div><p className="fin-kicker">Control financiero administrativo</p><h3>¿Cuánto salió y en qué se usó?</h3><p>Consulta por semana, mes o fechas · Importes en bolívares.</p></div><button className="btn" disabled={!data.cuentas.length} onClick={()=>{setFormError("");setEdit({...blank(),Cuenta:data.cuentas[0]?.Cuenta||""});}}>+ Nuevo movimiento</button></div>
+    <div className="fin-heading"><div><p className="fin-kicker">Control financiero administrativo</p><h3>¿Cuánto salió y en qué se usó?</h3><p>Consulta por semana, mes o fechas · Importes en bolívares.</p></div><div className="fin-heading-actions"><button className="btn ghost" disabled={!data.cuentas.length} onClick={()=>setLote(true)}>Carga por lotes</button><button className="btn ghost" disabled={!data.cuentas.length} onClick={()=>setImportar(true)}>Importar CSV bancario</button><button className="btn" disabled={!data.cuentas.length} onClick={()=>{setFormError("");setEdit({...blank(),Cuenta:data.cuentas[0]?.Cuenta||""});}}>+ Nuevo movimiento</button></div></div>
     {!configured&&<p className="fin-notice">Demostración: estos movimientos son ficticios y se guardan solo en este navegador.</p>}
     {error&&<p role="alert" className="fin-notice">{error} <button onClick={cargar}>Reintentar</button></p>}
     {loading&&<div className="fin-refresh" role="status"><span className="fin-refresh-bar"/><span>Actualizando datos financieros…</span></div>}
@@ -135,7 +155,7 @@ export default function Finanzas() {
       <SlideTabs className="fin-tabs" ariaLabel="Sección financiera" value={panel} onChange={setPanel} items={([["consulta","Consultar movimientos"],["gerencia","Conciliaciones · Saldos y reportes"]] as const)} />
       <Link href="/dashboard/bancos" className="fin-link-action"><Ic d={Icons.wallet}/><span>{data.cuentas.length?"Administrar bancos y cuentas":"Registra tu primer banco para comenzar"}</span></Link>
     </div>
-    {panel==="gerencia"?<m.div key="gerencia" className="fin-panel-content" initial={reduceMotion ? false : {opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{duration:0.2,ease:"easeOut"}}><SaldosFinancieros onMovimientos={(account,period)=>{limpiarDetalle();setCuenta(account);elegirMes(period);setPanel('consulta');}} data={data} token={user?.token} usuario={user?.nombre||user?.usuario||"Administrador"} configured={configured} onData={setData}/><ReportesFinancieros data={data} token={user?.token} usuario={user?.nombre||user?.usuario||"Administrador"} configured={configured}/></m.div>:<m.div key="consulta" className="fin-panel-content" initial={reduceMotion ? false : {opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{duration:0.2,ease:"easeOut"}}>
+    {panel==="gerencia"?<m.div key="gerencia" className="fin-panel-content" initial={reduceMotion ? false : {opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{duration:0.2,ease:"easeOut"}}><SaldosFinancieros onMovimientos={(account,period)=>{limpiarDetalle();setCuenta(account);elegirMes(period);setPanel('consulta');}} data={data} token={user?.token} usuario={user?.nombre||user?.usuario||"Administrador"} configured={configured} onData={setData}/><ReportesFinancieros data={data} token={user?.token} usuario={user?.nombre||user?.usuario||"Administrador"} configured={configured}/><FinExportarExcel data={data} usuario={user?.nombre||user?.usuario||"Administrador"}/></m.div>:<m.div key="consulta" className="fin-panel-content" initial={reduceMotion ? false : {opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{duration:0.2,ease:"easeOut"}}>
     <section className="card fin-filters" aria-label="Filtros financieros">
       <div className="fin-period-choice"><span>1. Elige el período</span><SlideTabs className="fin-tabs" ariaLabel="Manera de ver el período" value={vista} onChange={(v)=>{if(v==='mes')elegirMes(mes);else if(v==='semana')elegirSemana(inicioSemana(desde));else setVista('rango');}} items={([['mes','Ver por mes'],['semana','Ver por semana'],['rango','Elegir fechas']] as const)} /></div>
       {vista!=="rango"&&<label>Mes<MonthPicker value={mes} onChange={cambiarMes}/></label>}
@@ -172,5 +192,7 @@ export default function Finanzas() {
       <label>Categoría<FinanceSelect value={edit.Codigo} onChange={e=>setEdit({...edit,Codigo:e.target.value})}><option value="">Sin clasificar</option>{data.categorias.filter(c=>c.Tipo===edit.Tipo).map(c=><option key={c.Codigo} value={c.Codigo}>{c.Codigo} · {c.Nombre}</option>)}</FinanceSelect></label>
       <label>Conciliado<FinanceSelect value={edit.Conciliado} onChange={e=>setEdit({...edit,Conciliado:e.target.value})}>{historico&&!["Pendiente","Sí","No"].includes(edit.Conciliado)&&<option value={edit.Conciliado}>{edit.Conciliado||"Sin indicar"}</option>}<option>Pendiente</option><option>Sí</option><option>No</option></FinanceSelect></label><label>Nota de revisión<input value={edit.Revision} onChange={e=>setEdit({...edit,Revision:e.target.value})}/></label>
     </div>{formError&&<p role="alert" className="fin-notice">{formError}</p>}<div className="modal-actions">{edit.ID&&<button type="button" className="btn danger" disabled={saving} onClick={()=>borrar(edit)}>{saving?"Procesando…":"Borrar movimiento"}</button>}<button type="button" className="btn ghost" disabled={saving} onClick={()=>setEdit(null)}>Cancelar</button><button className="btn" disabled={saving}>{saving?"Guardando…":"Guardar movimiento"}</button></div></form></div>}
+    {lote&&<FinCargaLote data={data} onGuardar={guardarLote} onCerrar={()=>setLote(false)} cuentaInicial={cuenta}/>}
+    {importar&&<FinImportarCsv data={data} onGuardar={guardarLote} onCerrar={()=>setImportar(false)} cuentaInicial={cuenta}/>}
   </div>;
 }

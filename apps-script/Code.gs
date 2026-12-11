@@ -257,6 +257,7 @@ function doPost(e) {
     if (b.action === 'fin_cuenta_eliminar') return ok(finCuentaDelete(b.token,b.cuenta));
     if (b.action === 'fin_save')   return ok(finSave(b.token, b.data, b.permitirDuplicado));
     if (b.action === 'fin_del')    return ok(finDelete(b.token, b.id));
+    if (b.action === 'fin_batch')  return ok(finBatch(b.token, b.filas, b.fuente));
     if (b.action === 'fin_cierre') return ok({ok:false,msg:'Genera reportes separados por Personal o Jurídico.'});
     if (b.action === 'fin_reporte') return ok(finReporte(b.token, b.seleccion));
     if (b.action === 'fin_saldo') return ok(finCorregirSaldo(b.token, b));
@@ -1677,6 +1678,50 @@ function finDelete(token, id) {
   } finally { lock.releaseLock(); }
 }
 
+// Carga por lotes e importación de extractos bancarios (CSV): muchos movimientos
+// en una sola escritura. Valida todo con finBatchPlan (las mismas reglas que
+// finSave); si una fila tiene errores no se escribe nada. Las filas idénticas a
+// movimientos ya guardados se omiten, de modo que reimportar un archivo no
+// duplica registros. Bitácora: una fila por movimiento, escrita de una vez.
+function finBatch(token, filas, fuente) {
+  const usuario = finSesion(token);
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const data = finList();
+    const plan = finBatchPlan(Array.isArray(filas) ? filas : [], data.cuentas, data.categorias, data.movimientos,
+      { inicioControl: String(data.control.FechaSaldoInicial), fuente: String(fuente || 'Registro manual'), nuevoId: function () { return 'FIN-' + Utilities.getUuid(); } });
+    if (plan.errores.length) return { ok: false, msg: 'No se guardó nada: corrige las filas señaladas e importa de nuevo.', totalErrores: plan.errores.length, errores: plan.errores.slice(0, 25) };
+    if (!plan.filas.length) return { ok: true, creadas: 0, omitidas: plan.duplicadas, msg: 'Todos los movimientos ya estaban registrados.' };
+    const t = finTabla('FIN_MOVIMIENTOS');
+    const encabezadosActuales = t.headers.join('|');
+    if (encabezadosActuales !== FIN_HEADERS.join('|') && encabezadosActuales !== FIN_HEADERS_BASE.join('|')) throw new Error('Encabezados financieros incompatibles');
+    const usaTasas = encabezadosActuales === FIN_HEADERS.join('|');
+    // F4 — Tasa congelada al crear, igual que finSave: la vigente a la fecha de cada documento.
+    if (usaTasas) plan.filas.forEach(function (row) {
+      const elegida = tasasVigentes(row.Fecha);
+      row.FechaTasa = elegida ? elegida.fecha_vigencia : row.Fecha;
+      row.TasaUSD = elegida ? String(elegida.tasa) : '';
+    });
+    const literal = function (v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; };
+    const values = plan.filas.map(function (row) { return t.headers.map(function (k) { return literal(row[k] == null ? '' : row[k]); }); });
+    const book = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const desde = t.hoja.getLastRow() + 1, hasta = desde + values.length - 1;
+    if (hasta > t.hoja.getMaxRows()) t.hoja.insertRowsAfter(t.hoja.getMaxRows(), hasta - t.hoja.getMaxRows());
+    t.hoja.getRange(desde, 1, values.length, t.headers.length).setNumberFormat('@').setValues(values);
+    let audit = book.getSheetByName('FIN_BITACORA');
+    if (!audit) { audit = book.insertSheet('FIN_BITACORA'); audit.appendRow(['Fecha','Usuario','Accion','ID','Antes','Despues']); }
+    const ahora = new Date().toISOString(), accion = 'CREAR';
+    const logs = plan.filas.map(function (row) { return [ahora, usuario, accion, row.ID, '', JSON.stringify(row)]; });
+    const auditDesde = audit.getLastRow() + 1;
+    if (auditDesde + logs.length - 1 > audit.getMaxRows()) audit.insertRowsAfter(audit.getMaxRows(), auditDesde + logs.length - 1 - audit.getMaxRows());
+    audit.getRange(auditDesde, 1, logs.length, 6).setNumberFormat('@').setValues(logs);
+    SpreadsheetApp.flush();
+    const updated = finList();
+    Array.from(new Set(plan.filas.map(function (r) { return r.Cuenta; }))).forEach(function (cuenta) { finPersistirSaldos(cuenta, updated, usuario); });
+    return { ok: true, creadas: plan.filas.length, omitidas: plan.duplicadas, msg: 'Lote guardado: ' + plan.filas.length + ' movimiento(s) nuevo(s)' + (plan.duplicadas ? ' · ' + plan.duplicadas + ' ya estaban.' : '.') };
+  } finally { lock.releaseLock(); }
+}
+
 // Una copia mensual por período. Nunca se recalcula ni sobrescribe al descargarla otra vez.
 // El mismo bloqueo que finSave evita capturar un movimiento a medio guardar.
 function finCierre(token, periodo) {
@@ -2505,6 +2550,120 @@ function bankForDeletion(data, account) {
     if (count)
         throw new Error('Este banco tiene ' + count + ' movimiento(s) registrado(s). No se puede eliminar porque se perdería su vínculo con los saldos y reportes.');
     return row;
+}
+/** Importe de un lote: número ya canónico o texto con separadores («1.234,56» → 1234.56). */
+function montoImportado(v) {
+    if (typeof v === 'number')
+        return v;
+    let t = String(v ?? '').replace(/[^\d.,-]/g, '').trim();
+    if (!t)
+        return 0;
+    if (t.lastIndexOf(',') > t.lastIndexOf('.'))
+        t = t.replace(/\./g, '').replace(',', '.');
+    else
+        t = t.replace(/,/g, '');
+    const n = Number(t);
+    return Number.isFinite(n) ? n : 0;
+}
+/** Normaliza el estado de conciliación tal como lo guarda la hoja (Sí/No/Pendiente). */
+function conciliadoImportado(v) {
+    const n = normalizedText(v);
+    if (!n || n === 'PENDIENTE' || n === 'PEND')
+        return 'Pendiente';
+    if (n === 'SI' || n === 'YES' || n === 'CONCILIADO')
+        return 'Sí';
+    if (n === 'NO' || n === 'NO CONCILIADO')
+        return 'No';
+    throw new Error('Estado de conciliación no válido: usa Sí, No o Pendiente');
+}
+function finBatchPlan(entradas, cuentas, categorias, existentes, opciones) {
+    const filas = [];
+    const errores = [];
+    let duplicadas = 0;
+    const esDuplicado = (Fecha, Cuenta, Tipo, Monto, Referencia) => existentes.some(r => r.Fecha === Fecha && r.Cuenta === Cuenta && r.Tipo === Tipo && Number(r.Monto) === Monto && String(r.Referencia) === Referencia)
+        || filas.some(r => r.Fecha === Fecha && r.Cuenta === Cuenta && r.Tipo === Tipo && Number(r.Monto) === Monto && String(r.Referencia) === Referencia);
+    (Array.isArray(entradas) ? entradas : []).forEach((entrada, i) => {
+        const linea = Number(entrada && entrada._linea) || i + 1;
+        const fail = (msg) => errores.push({ linea, msg });
+        const Fecha = String(entrada?.Fecha ?? '').trim();
+        const Cuenta = String(entrada?.Cuenta ?? '').trim();
+        const Tipo = String(entrada?.Tipo ?? '').trim().toUpperCase();
+        const Concepto = String(entrada?.Concepto ?? '').trim();
+        const Monto = Math.round(montoImportado(entrada?.Monto ?? '') * 1e6) / 1e6;
+        // Filas completamente en blanco no cuentan como error ni como duplicado.
+        if (!Fecha && !Cuenta && !Concepto && !(montoImportado(entrada?.Monto ?? '') > 0))
+            return;
+        let ok = true;
+        try {
+            civilDate(Fecha);
+        }
+        catch {
+            fail('Fecha inválida: usa el formato yyyy-mm-dd');
+            ok = false;
+        }
+        if (ok && Fecha < String(opciones.inicioControl)) {
+            fail('La fecha es anterior al inicio del control financiero (' + opciones.inicioControl + ')');
+            ok = false;
+        }
+        const cuenta = cuentas.find(c => String(c.Cuenta) === Cuenta);
+        if (!Cuenta || !cuenta || !cuenta.Banco || !accountKind(cuenta)) {
+            fail('Cuenta no registrada o incompleta (banco y titularidad)');
+            ok = false;
+        }
+        if (Tipo !== 'ENTRADA' && Tipo !== 'SALIDA') {
+            fail('El tipo debe ser ENTRADA o SALIDA');
+            ok = false;
+        }
+        if (!Number.isFinite(Monto) || Monto <= 0) {
+            fail('Monto inválido: debe ser mayor que cero (acepta punto o coma decimal)');
+            ok = false;
+        }
+        if (!Concepto) {
+            fail('Falta el concepto');
+            ok = false;
+        }
+        let Conciliado = 'Pendiente';
+        try {
+            Conciliado = conciliadoImportado(entrada?.Conciliado || 'Pendiente');
+        }
+        catch (e) {
+            fail(e.message);
+            ok = false;
+        }
+        const Codigo = String(entrada?.Codigo ?? '').trim();
+        if (ok && Codigo) {
+            try {
+                validateMovementCategory({ Codigo, Tipo: Tipo });
+            }
+            catch (e) {
+                fail(e.message);
+                ok = false;
+            }
+            if (ok && !categorias.some(c => String(c.Codigo) === Codigo && c.Tipo === Tipo)) {
+                fail('El código ' + Codigo + ' no corresponde al tipo de movimiento ' + Tipo);
+                ok = false;
+            }
+        }
+        if (!ok)
+            return;
+        const Referencia = String(entrada?.Referencia ?? '').trim();
+        if (esDuplicado(Fecha, Cuenta, Tipo, Monto, Referencia)) {
+            duplicadas++;
+            return;
+        }
+        const met = String(entrada?.Metodo ?? '').trim();
+        filas.push({
+            ID: opciones.nuevoId(), Fecha, Cuenta, Tipo: Tipo, Monto, Referencia, Concepto,
+            Contraparte: String(entrada?.Contraparte ?? '').trim(),
+            Metodo: met ? paymentMethod(met) : '',
+            Factura: String(entrada?.Factura ?? '').trim(),
+            Codigo, Conciliado, Origen: 'WebApp',
+            Fuente: opciones.fuente || 'Registro manual',
+            Revision: String(entrada?.Revision ?? '').trim(),
+            TraspasoID: '', Actualizado: new Date().toISOString(),
+        });
+    });
+    return { filas, duplicadas, errores };
 }
 // END SHARED BUSINESS DOMAIN
 

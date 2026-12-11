@@ -224,3 +224,42 @@
 .fin-btn-delete:focus-visible{outline:3px solid #1557a4;outline-offset:2px}
 .fin-explorer-actions{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding-top:14px;margin-top:4px;border-top:1px dashed #c9d3de}
 .fin-explorer-actions p{margin:0;font-size:13px;color:#596779}
+
+/* ── Carga por lotes · importación CSV · exportación Excel ─────────────── */
+.fin-heading-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:900px){.fin-heading-actions{width:100%}.fin-heading-actions .btn{flex:1 1 auto}}
+.modal.wide.fin-batch{width:min(1500px,calc(100vw - 40px))}
+.fin-batch-intro{font-size:15px;color:#505967;line-height:1.6;margin:0 0 18px}
+.fin-batch-defaults{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 16px;align-items:end;padding:16px;border:1px solid #d8dfe8;border-radius:13px;background:#f7f9fc;margin-bottom:16px}
+.fin-batch-defaults label{font-size:13px}
+.fin-batch-defaults :is(input,select){min-height:44px;margin:6px 0 0;padding:8px 10px;font-size:15px}
+.fin-batch-defaults>button{min-height:44px;font-size:15px}
+.fin-import-defaults{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.fin-import-archivo{display:flex;align-items:center;gap:12px;grid-column:1/-1;flex-wrap:wrap}
+.fin-import-archivo span{font-size:14px;color:#596779}
+.fin-import-texto{width:100%;font:400 12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #aab3bf;border-radius:9px;padding:10px 12px;resize:vertical}
+.fin-batch-wrap{border:1px solid #d8dfe8;border-radius:12px}
+.fin-batch-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1450px;font-size:14px}
+.fin-batch-table thead th{position:sticky;top:0;background:#2b3038;color:#fff;font:700 12px 'Barlow',sans-serif;letter-spacing:.3px;text-align:left;padding:11px 8px;white-space:nowrap;z-index:1}
+.fin-batch-table td{padding:4px 5px;border-bottom:1px solid #e6ebf2;vertical-align:middle}
+.fin-batch-table tbody tr:hover{background:#fff8e4}
+.fin-batch-table tbody tr.fin-batch-error{background:#fdecec}
+.fin-batch-table tbody tr.fin-batch-error td{border-bottom-color:#f0b9b4}
+.fin-batch-num{color:#7c8798;font-weight:700;text-align:center;white-space:nowrap}
+.fin-batch-table :is(input,select){width:100%;min-height:40px;margin:0;padding:7px 8px;font:400 14px 'Barlow',sans-serif;border:1px solid #c3cbd6;border-radius:7px;background:#fff;color:#252a32}
+.fin-batch-table :is(input,select):focus{border-color:#1557a4;outline:2px solid #1557a433}
+.fin-batch-table input[type="date"]{min-width:132px}
+.fin-batch-remove{width:34px;min-height:40px;padding:0!important;font-size:19px;line-height:1;border-radius:7px}
+.fin-batch-summary{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0;font-size:15px;color:#384252}
+.fin-batch-summary button{min-height:42px;font-size:14px;padding:8px 14px}
+.fin-batch-errors{margin:8px 0 0;padding-left:20px;font-size:14px;line-height:1.7}
+.fin-batch-ok{background:#e9f7ee;border:1px solid #9ed3b2;color:#1d5c33;border-radius:11px;padding:12px 16px;font-weight:600}
+.fin-import-preview{min-width:900px}
+.fin-import-preview td{padding:10px 12px}
+.fin-import-summary{font-size:15.5px;color:#384252;margin:14px 0 6px}
+.fin-import-cols{margin:0 0 12px;color:#596779}
+.fin-import-more{padding:8px 14px;margin:0}
+.fin-export-actions{margin-bottom:14px}
+.fin-export-foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border-top:1px solid #e2e8f0;padding-top:16px;margin-top:18px}
+.fin-export-foot>span{font-size:15px;color:#4c5561}
+@media(max-width:700px){.fin-export-foot .btn{width:100%}.fin-batch-summary{flex-direction:column;align-items:stretch}.fin-batch-summary button{width:100%}}
