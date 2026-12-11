@@ -102,6 +102,7 @@ export default function ComercialPage() {
             descripcion="Montos en línea para cualquiera con acceso al sistema: sin archivos Excel dispersos."
             textoNuevo="+ Nueva cotización"
             busqueda="Buscar por cliente, concepto, estatus…"
+            directorio={proveedores}
             panelSuperior={
               <div className="cards">
                 <div className="card-kpi"><small>Cotizaciones {anio}</small><strong>{kpiCotizaciones.emitidas}</strong></div>
@@ -120,6 +121,8 @@ export default function ComercialPage() {
             descripcion="Servicios sin contrato formal: partidas de la cotización, ejecución y control de los pagos recibidos."
             textoNuevo="+ Nueva orden"
             busqueda="Buscar por cliente, OT, cotización…"
+            directorio={proveedores}
+            vinculos={cotizaciones.filter((c) => !["Anulada", "Rechazada"].includes(String(c.Estatus ?? "")))}
             panelSuperior={
               <>
                 <div className="cards">

@@ -125,3 +125,24 @@ El recibo se compactó (tipografía y espaciado de tablas) para caber entero en 
 **Cómo se probó:** copias estáticas autenticadas de cada imprimible impresas con Edge `--headless --print-to-pdf --no-pdf-header-footer` en carta, A4 y oficio, y verificadas con render PNG + muestreo de píxeles (bordes 0 px blancos arriba/abajo). Nota: la verificación inyectó una sesión de demo en las copias; el sistema real no se tocó.
 
 Publicación: solo interfaz.
+
+## Cuarta sesión — vinculación del módulo comercial (11/12/2026)
+
+**Pedido del pasante:** que los clientes y proveedores registrados en el directorio se reutilicen en cotizaciones (cliente y contacto) y que las órdenes de trabajo nazcan de una cotización sin volver a escribir los datos.
+
+**Comportamiento implementado y probado en demo:**
+
+| Criterio | Evidencia |
+|---|---|
+| El cliente autocompleta con el directorio | Al escribir «Cliente Demo» se sugiere «Cliente Demo Vinculación, C.A.» con su RIF y contacto |
+| El contacto se rellena solo | Cliente elegido → Contacto quedó «Juan Prueba» sin escribirlo |
+| Un contacto escrito a mano no se pisa | Escribí «Otra Persona» a mano y el sistema lo conservó |
+| La orden hereda de la cotización | Al escribir `COT-2026-0001` en «Cotización vinculada», Cliente, Concepto y Monto se rellenaron solos |
+| Sin registros duplicados | El guardado sigue siendo el mismo: no se crean contactos nuevos al cotizar |
+| La coincidencia no depende de mayúsculas ni de «C.A.» | «cliente demo vinculacion ca» coincide con el contacto |
+
+El aspecto de los campos enlazados es el de un buscador: lupa tenue dentro de la casilla («Buscar cliente del directorio…», «Buscar cotización (COT-…)…»), visible aunque el directorio esté vacío, para que se entienda que al escribir aparecen las coincidencias registradas.
+
+Límites: la coincidencia es textual (nombre limpio o RIF exacto); si registran al mismo cliente con dos razones sociales distintas, son dos contactos. Las sugerencias salen al escribir (datalist nativo del navegador).
+
+Publicación: solo interfaz; `Code.gs` no cambia.

@@ -53,6 +53,15 @@ assert.equal(a.admSiguienteEn('RECIBOS', recibos, '2026-12-10'), 'REC-2026-0004'
 assert.equal(a.admSiguienteEn('RECIBOS', recibos, '2027-01-05'), 'REC-2027-0001');
 assert.equal(a.admSiguienteEn('RECIBOS', recibos, '2025-06-01'), 'REC-2025-0041');
 assert.equal(a.admSiguienteEn('COMUNICACIONES', filas, '2027-02-01'), 'CS-2027-[I|E]-[OP|AD|DIR]-00001');
+// Las marcas internas del formulario (_clienteAuto, _MontoAuto…) no se guardan en la hoja.
+const marca = a.admPreparar('COTIZACIONES', { Fecha: '2026-12-11', Cliente: 'Cliente Demo', Concepto: 'x', Moneda: 'USD', Monto: 10, _ClienteAuto: 'Cliente Demo', _MontoAuto: '10' }, [], '2026-12-11');
+assert.equal(marca.error, '');
+assert.equal('Cliente' in marca.fila, true);
+// El guardado real escribe solo las claves del esquema (admValores en el backend):
+// ninguna marca interna del formulario llega a la hoja.
+const clavesEsquema = a.ADM_COLECCIONES.COTIZACIONES.campos.map((c) => c.key);
+assert(clavesEsquema.includes('Cliente'));
+assert.equal(clavesEsquema.some((k) => k.startsWith('_')), false);
 // Sin registros previos el primero de cada año es 0001; guardar usa el año de su propia fecha.
 assert.equal(a.admSiguienteEn('RECIBOS', [], '2027-03-03'), 'REC-2027-0001');
 const guardado = a.admPreparar('RECIBOS', { Fecha: '2025-05-02', Nombre: 'X', Cedula: '1', RIF: '1', Tipo: 'Servicio', PctRetencion: 0.02, Concepto: 'x', Monto: 10, Referencia: 'r' }, recibos, '2026-12-10');

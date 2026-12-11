@@ -30,6 +30,10 @@ interface Props {
   textoNuevo?: string;
   busqueda?: string;
   bancos?: string[];
+  /** Filas del directorio de contactos (PROVEEDORES): autocompleta Cliente y su persona de contacto. */
+  directorio?: AdmRow[];
+  /** Cotizaciones disponibles para vincular una orden y heredar sus datos. */
+  vinculos?: AdmRow[];
   columnasExtra?: AdmColumnaExtra[];
   celda?: (key: string, fila: AdmRow) => ReactNode | undefined;
   accionesExtra?: (fila: AdmRow) => ReactNode;
@@ -55,7 +59,7 @@ interface Props {
 }
 
 export default function AdmModule({
-  api, coleccion, titulo, descripcion, textoNuevo, busqueda, bancos,
+  api, coleccion, titulo, descripcion, textoNuevo, busqueda, bancos, directorio, vinculos,
   columnasExtra = [], celda, accionesExtra, panelSuperior, accionesEncabezado, senalAbrir, prefill,
   filtro, claveFiltro, ordenar, filaClase, ficha, equivalencias = true,
 }: Props) {
@@ -179,6 +183,8 @@ export default function AdmModule({
         prefill={modal.fila ? null : prefill}
         filas={api.datos[coleccion] || []}
         bancos={bancos}
+        directorio={directorio}
+        vinculos={vinculos}
         guardando={guardando}
         onCerrar={() => setModal({ abierto: false, fila: null })}
         onEnviar={(data) => enviar(data, modal.fila)}
@@ -281,10 +287,18 @@ function AdmFicha({ coleccion, fila, onCerrar, onEditar }: {
 }
 
 // ─────────────────────────────────────────────
+// El cliente coincide con un contacto del directorio por nombre (insensible a mayúsculas
+// y a «C.A.», «C.A», «CA»…) o por RIF exacto.
+function coincidenciaContacto(nombre: string, p: AdmRow): boolean {
+  const limpiar = (s: string) => s.trim().toUpperCase().replace(/(C\.?A\.?|S\.?R\.?L\.?)/g, "").replace(/\s+/g, " ").trim();
+  const n = limpiar(nombre);
+  return Boolean(n) && (limpiar(String(p.Nombre ?? "")) === n || (n.startsWith("J-") && String(p.RIF ?? "") === nombre.trim().toUpperCase()));
+}
+
 // Formulario modal dirigido por el mismo esquema
 // ─────────────────────────────────────────────
 function AdmForm({
-  abierto, coleccion, fila, prefill, filas, bancos, guardando, onCerrar, onEnviar,
+  abierto, coleccion, fila, prefill, filas, bancos, directorio, vinculos, guardando, onCerrar, onEnviar,
 }: {
   abierto: boolean;
   coleccion: string;
@@ -292,6 +306,8 @@ function AdmForm({
   prefill?: AdmRow | null;
   filas: AdmRow[];
   bancos?: string[];
+  directorio?: AdmRow[];
+  vinculos?: AdmRow[];
   guardando: boolean;
   onCerrar: () => void;
   onEnviar: (data: AdmRow) => Promise<void>;
@@ -399,6 +415,46 @@ function AdmForm({
         </label>
       );
     }
+    if (c.key === "Cliente" && (coleccion === "COTIZACIONES" || coleccion === "ORDENES")) {
+      const contacto = (directorio ?? []).find((p) => coincidenciaContacto(String(v), p));
+      // El contacto se rellena solo si el cliente lo trae del directorio y el campo está vacío
+      // o corresponde al contacto anterior (no pisa un contacto escrito a mano para otro cliente).
+      const contactoActual = String(form.Contacto ?? "");
+      if (contacto && (!contactoActual || contactoActual === String(form._contactoAuto ?? ""))) {
+        const nuevo = String(contacto.Contacto ?? "");
+        if (nuevo && contactoActual !== nuevo) { form.Contacto = nuevo; form._contactoAuto = nuevo; }
+      }
+      return (
+        <label key={c.key} className={cls}>{c.label}{c.requerido ? " *" : ""}
+          <input className="input-vinculo" type="search" value={String(v)} list="adm-directorio" onChange={(e) => set(c.key, e.target.value)} placeholder={coleccion === "COTIZACIONES" ? "Buscar cliente del directorio…" : "Buscar cliente (directorio o cotización)…"} />
+          <datalist id="adm-directorio">
+            {(directorio ?? []).map((p) => <option key={String(p.ID ?? p.Nombre)} value={String(p.Nombre ?? "")}>{[String(p.RIF ?? ""), String(p.Contacto ?? "")].filter(Boolean).join(" · ")}</option>)}
+          </datalist>
+          {ayuda}
+        </label>
+      );
+    }
+    if (c.key === "Cotizacion" && coleccion === "ORDENES") {
+      const elegida = (vinculos ?? []).find((q) => String(q.ID ?? "") === String(v).trim());
+      // Hereda de la cotización: cliente, concepto y partidas/monto si el campo aún no tiene datos propios.
+      if (elegida) {
+        const heredar = (k: string) => {
+          const actual = String(form[k] ?? "");
+          const de = String(elegida[k] ?? "");
+          if (de && (!actual || actual === String(form["_" + k + "Auto"] ?? ""))) { form[k] = de; form["_" + k + "Auto"] = de; }
+        };
+        heredar("Cliente"); heredar("Concepto"); heredar("Partidas"); heredar("Monto");
+      }
+      return (
+        <label key={c.key} className={cls}>{c.label}
+          <input className="input-vinculo" type="search" value={String(v)} list="adm-cotizaciones" onChange={(e) => set(c.key, e.target.value)} placeholder="Buscar cotización (COT-…)…" />
+          <datalist id="adm-cotizaciones">
+            {(vinculos ?? []).map((q) => <option key={String(q.ID)} value={String(q.ID)}>{[String(q.Cliente ?? ""), q.Moneda ? String(q.Moneda) + " " + admDinero(q.Monto) : "", String(q.Estatus ?? "")].filter(Boolean).join(" · ")}</option>)}
+          </datalist>
+          {ayuda}
+        </label>
+      );
+    }
     if (c.key === "Banco" && bancos && bancos.length) {
       return (
         <label key={c.key} className={cls}>{c.label}
@@ -459,6 +515,8 @@ function AdmForm({
     try {
       const datos: AdmRow = {};
       def.campos.forEach((c) => { if (!c.oculto) datos[c.key] = form[c.key] ?? ""; });
+      // Las marcas internas (_*Auto) solo viven mientras se edita: nunca salen del formulario.
+      Object.keys(datos).forEach((k) => { if (k.startsWith("_")) delete datos[k]; });
       if (fila) datos.ID = fila.ID; // conservar el código ya asignado
       await onEnviar(datos);
     } catch (e) {

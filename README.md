@@ -208,6 +208,24 @@ Para un imprimible nuevo:
 
 Publicación: solo interfaz (el cambio de `Code.gs` es de sincronización, sin cambios de comportamiento; puede publicarse en la próxima ocasión).
 
+## Vinculación del módulo comercial 11/12/2026
+
+En **Cotizaciones y Órdenes** la información se enlaza sola, sin volver a escribir nombres:
+
+- **Cliente desde el directorio:** en cotizaciones y órdenes, el campo Cliente autocompleta con los contactos de la pestaña «Proveedores y clientes» (tipo Cliente o Ambos). Al coincidir, rellena la **persona de contacto** automáticamente. Si escribes un contacto distinto a mano, el sistema no lo pisa. Coincide por nombre (ignorando mayúsculas y «C.A.») o por RIF exacto.
+- **Orden desde la cotización:** en «Cotización vinculada» se elige una cotización existente (muestra cliente, monto y estatus; las anuladas/rechazadas no se ofrecen) y la orden hereda **Cliente, Concepto, Partidas y Monto** de ella. Cada campo heredado conserva lo que ya se haya escrito a mano.
+
+Para otros módulos con cliente/proveedor: añade `directorio={proveedores}` al `AdmModule` (y `vinculos={cotizaciones}` para heredar de otra colección).
+
+## Vinculación del módulo comercial 11/12/2026
+
+En **Cotizaciones y Órdenes** la información se enlaza sola, sin volver a escribir nombres:
+
+- **Cliente desde el directorio:** en cotizaciones y órdenes, el campo Cliente autocompleta con los contactos de la pestaña «Proveedores y clientes» (tipo Cliente o Ambos). Al coincidir, rellena la **persona de contacto** automáticamente. Si escribes un contacto distinto a mano, el sistema no lo pisa. Coincide por nombre (ignorando mayúsculas y «C.A.») o por RIF exacto.
+- **Orden desde la cotización:** en «Cotización vinculada» se elige una cotización existente (muestra cliente, monto y estatus; las anuladas/rechazadas no se ofrecen) y la orden hereda **Cliente, Concepto, Partidas y Monto** de ella. Cada campo heredado conserva lo que ya se haya escrito a mano.
+
+Para otros módulos con cliente/proveedor: añade `directorio={proveedores}` al `AdmModule` (y `vinculos={cotizaciones}` para heredar de otra colección).
+
 ## Impresión a ras del borde 11/12/2026
 
 Los imprimibles se imprimen con **márgenes de página en cero** (`@page margin:0`): el navegador ya no tiene espacio para poner su título, la URL o la fecha en los bordes. La banda del membrete queda fija arriba y el pie abajo, **a ras del borde y repetidos en cada hoja**; el contenido conserva su margen interior propio (12 mm).
