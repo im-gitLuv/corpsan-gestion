@@ -207,3 +207,11 @@ Para un imprimible nuevo:
 - Si cambia el logotipo (`public/logo-santamaria.png`), ejecuta `node scripts/build-logo-data.cjs` para renovar la copia embebida.
 
 Publicación: solo interfaz (el cambio de `Code.gs` es de sincronización, sin cambios de comportamiento; puede publicarse en la próxima ocasión).
+
+## Impresión a ras del borde 11/12/2026
+
+Los imprimibles se imprimen con **márgenes de página en cero** (`@page margin:0`): el navegador ya no tiene espacio para poner su título, la URL o la fecha en los bordes. La banda del membrete queda fija arriba y el pie abajo, **a ras del borde y repetidos en cada hoja**; el contenido conserva su margen interior propio (12 mm).
+
+Comprobado con PDF reales generados por el navegador: el recibo de nómina cabe **entero en una hoja** en carta, A4 y oficio; fichas y conciliación conservan su paginación; ninguna hoja lleva anotaciones del navegador.
+
+Al imprimir desde el navegador, desactiva «Encabezados y pies de página» en el diálogo (con margen 0 normalmente no aparece nada de todos modos) y elige el tamaño de papel que tengas: el diseño se adapta.

@@ -335,7 +335,7 @@ pre{background:var(--negro);color:#DCDCE2;border-radius:12px;padding:18px;overfl
 @keyframes apar{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
 
 /* ═══════════ RECIBO DE PAGO (impresión carta, estilo plantilla CorpSan) ═══════════ */
-.recibo-sheet{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;max-width:8.5in;margin:0 auto;
+.recibo-sheet{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;width:100%;margin:0 auto;
   padding:0.6in 0.5in;box-shadow:0 6px 24px rgba(30,30,32,.12);border:1px solid var(--gris-claro)}
 /* Membrete común: la banda y el pie llegan hasta los bordes de la hoja (pantalla e impresión). */
 .recibo-sheet>.mb-head{margin:-.6in -.5in 18px}
@@ -360,6 +360,18 @@ pre{background:var(--negro);color:#DCDCE2;border-radius:12px;padding:18px;overfl
 .rcb-firma{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:20px}
 .rcb-admin{border:1px solid #000;padding:12px;display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px}
 .rcb-pie{font-size:10px;color:#555;text-align:right}
+/* Recibo compacto: cabe entero en una hoja carta (y por tanto en A4 y oficio). */
+.rcb-tabla{font-size:11px}
+.rcb-tabla th,.rcb-tabla td{padding:2px 6px}
+.rcb-tabla th{font-size:10.5px}
+.rcb-tabla tfoot .r-resumen td{font-size:11.5px}
+.rcb-datos td{padding:1px 8px 1px 0}
+.rcb-datos{font-size:11.5px;margin-bottom:8px}
+.rcb-declaracion{margin:4px 0 10px;line-height:1.4}
+.rcb-firma{margin-bottom:12px}
+.rcb-admin{padding:8px}
+.rcb-titulo{margin:6px 0 10px}
+.rcb-seccion{margin:10px 0 4px}
 .no-print{max-width:8.5in;margin:0 auto}
 
 @media print{
@@ -367,11 +379,12 @@ pre{background:var(--negro);color:#DCDCE2;border-radius:12px;padding:18px;overfl
   .app-shell{display:block}
   .main{background:#fff}
   .content{padding:0}
-  .recibo-sheet{box-shadow:none;border:none;max-width:none;padding:9mm 11mm 14mm;margin:0}
-  .recibo-sheet>.mb-head{margin:-9mm -11mm 18px}
+  .recibo-sheet{box-shadow:none;border:none;max-width:none;margin:0}
+  .recibo-sheet>.mb-head{margin:0}
   .recibo-sheet>.mb-pie{margin:0}
   body{background:#fff}
-  @page{size:letter;margin:6mm}
+  /* Página sin margen: evita que el navegador imprima título, enlace y fecha en los bordes. */
+  @page{margin:0}
 }
 
 /* Responsive */

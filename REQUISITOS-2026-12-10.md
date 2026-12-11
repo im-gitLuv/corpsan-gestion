@@ -104,3 +104,24 @@ Criterios comprobados:
 Límites: la vista de impresión se comprobó simulando las reglas de impresión en pantalla, no con una hoja impresa. El recibo de nómina y la ficha de Talento Humano siguen ocupando dos hojas, como antes (el membrete es un poco más alto que el encabezado anterior).
 
 Publicación: solo interfaz. No se requiere publicar el backend.
+
+## Tercera sesión — impresión a ras del borde (11/12/2026)
+
+**Problema reportado por el pasante:** al guardar en PDF, los documentos no respetaban carta/oficio, salían rotos y en los bordes aparecían el título, el enlace y la fecha que añade el navegador.
+
+**Causa:** la página tenía márgenes de impresión; el navegador usa ese espacio para sus anotaciones. Además el recibo de nómina desbordaba una hoja carta.
+
+**Solución y evidencia (PDF reales generados por Edge en modo automático):**
+
+| Criterio | Evidencia |
+|---|---|
+| Sin anotaciones del navegador | `@page margin:0` en todos los imprimibles; medición de píxeles: ninguna hoja con texto de navegador |
+| Membrete a ras del borde | Banda superior y pie cubren el 100 % del ancho del papel (verificado con píxel-muestreo en todas las páginas impresas) |
+| Tamaños de papel | Recibo de nómina: 1 página exacta en carta (216×279), A4 (210×297) y oficio (216×330); ficha TH: 2; requisición: 1; conciliación A4 horizontal: 4, todas con banda y pie completos |
+| Pie repetido en cada hoja | La ficha TH (2 páginas) y la conciliación (4 páginas) llevan banda arriba y pie abajo en todas sus hojas |
+
+El recibo se compactó (tipografía y espaciado de tablas) para caber entero en carta. Los documentos no cambian su información.
+
+**Cómo se probó:** copias estáticas autenticadas de cada imprimible impresas con Edge `--headless --print-to-pdf --no-pdf-header-footer` en carta, A4 y oficio, y verificadas con render PNG + muestreo de píxeles (bordes 0 px blancos arriba/abajo). Nota: la verificación inyectó una sesión de demo en las copias; el sistema real no se tocó.
+
+Publicación: solo interfaz.
