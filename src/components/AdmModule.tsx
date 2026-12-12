@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Ic, Icons } from "@/components/icons";
 import Paginacion, { usePaginacion } from "@/components/Paginacion";
 import { useToast } from "@/components/Toaster";
-import { ADM_COLECCIONES, ADM_RETENCION_RECIBO, admDinero, admImporte, admMoneda, admR4, admSiguienteEn, type AdmCampo, type AdmRow } from "@/lib/adm";
+import { ADM_COLECCIONES, ADM_LIBRO_COLUMNAS, admEsLibro, admCalcularFila, admDinero, admImporte, admMoneda, admR4, admSiguienteEn, type AdmCampo, type AdmRow } from "@/lib/adm";
 import { admEtiqueta, type AdmApi } from "@/lib/adm-store";
 import NumberInput from "@/components/NumberInput";
 
@@ -56,12 +56,16 @@ interface Props {
   ficha?: boolean;
   /** Equivalencia en bolívares bajo cada importe de la tabla; en registros largos va solo en el tooltip. */
   equivalencias?: boolean;
+  columnas?: AdmCampo[];
+  cabeceraTabla?: ReactNode;
+  accionesTabla?: (filas: AdmRow[]) => ReactNode;
+  pieTabla?: (filas: AdmRow[]) => ReactNode;
 }
 
 export default function AdmModule({
   api, coleccion, titulo, descripcion, textoNuevo, busqueda, bancos, directorio, vinculos,
   columnasExtra = [], celda, accionesExtra, panelSuperior, accionesEncabezado, senalAbrir, prefill,
-  filtro, claveFiltro, ordenar, filaClase, ficha, equivalencias = true,
+  filtro, claveFiltro, ordenar, filaClase, ficha, equivalencias = true, columnas, cabeceraTabla, accionesTabla, pieTabla,
 }: Props) {
   const def = ADM_COLECCIONES[coleccion];
   const { toast } = useToast();
@@ -76,7 +80,7 @@ export default function AdmModule({
   }, [senalAbrir]);
 
   const filas = useMemo(() => {
-    const base = (api.datos[coleccion] || []).slice();
+    const base = (api.datos[coleccion] || []).map((f) => admCalcularFila(coleccion, f));
     if (ordenar) base.sort(ordenar);
     else {
       const orden = def.orden || "Fecha";
@@ -93,7 +97,7 @@ export default function AdmModule({
   }, [filas, q, filtro]);
   const pager = usePaginacion(filtradas, `${claveFiltro || ""}|${q.trim().toLowerCase()}`);
 
-  const visibles = def.campos.filter((c) => c.tabla && !c.oculto);
+  const visibles = columnas || def.campos.filter((c) => c.tabla && !c.oculto);
   const totalCeldas = visibles.length + columnasExtra.length + 1;
 
   async function enviar(data: AdmRow, existente: AdmRow | null) {
@@ -141,16 +145,17 @@ export default function AdmModule({
           <input placeholder={busqueda || "Buscar…"} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <span className="adm-contador" aria-live="polite">{filtradas.length} de {filas.length}</span>
+        {accionesTabla?.(filtradas)}
       </div>
 
       <div className="tbl-wrap">
         <table className="tbl">
           <thead>
-            <tr>
+            {cabeceraTabla || <tr>
               {visibles.map((c) => <th key={c.key} className={c.secundaria ? "col-sec" : undefined}>{c.label}</th>)}
               {columnasExtra.map((c) => <th key={c.key}>{c.label}</th>)}
               <th className="col-acc"></th>
-            </tr>
+            </tr>}
           </thead>
           <tbody>
             {!api.listo && <tr><td colSpan={totalCeldas} className="empty">Cargando…</td></tr>}
@@ -172,6 +177,7 @@ export default function AdmModule({
               </tr>
             ))}
           </tbody>
+          {pieTabla && <tfoot>{pieTabla(filtradas)}</tfoot>}
         </table>
       </div>
       <Paginacion pagina={pager.pagina} paginas={pager.paginas} total={filtradas.length} onIr={pager.ir} />
@@ -325,7 +331,7 @@ function AdmForm({
     def.campos.forEach((c) => {
       if (!fuente && c.tipo === "select" && c.opciones && !c.opciones.includes("") && !init[c.key]) init[c.key] = c.opciones[0];
     });
-    if (!fuente && coleccion === "RECIBOS") { init.Tipo = "Servicio"; init.PctRetencion = ADM_RETENCION_RECIBO.Servicio; init.Estado = "Emitido"; }
+    if (!fila && coleccion === "RECIBOS") { init.Tipo ||= "Servicio"; init.Estado ||= "Emitido"; }
     if (!fila && coleccion === "COMPRAS") { init.Tipo = "Compra"; init.Documento = "Factura"; init.FormaPago = "Transferencia"; }
     if (!fila && coleccion === "COTIZACIONES") { init.Moneda = "USD"; init.Estatus = "En elaboración"; }
     if (!fila && coleccion === "FACTURAS") { init.Cobrada = "NO"; init.Estatus = "POR CONTABILIZAR"; init.Moneda = "USD"; }
@@ -343,8 +349,6 @@ function AdmForm({
   const set = (k: string, v: unknown) => {
     setForm((f) => {
       const next = { ...f, [k]: v } as AdmRow;
-      // Al cambiar el tipo de recibo se sugiere su retención (2 % / 1 %).
-      if (k === "Tipo" && coleccion === "RECIBOS" && !fila) next.PctRetencion = ADM_RETENCION_RECIBO[String(v)] ?? f.PctRetencion;
       // En una factura, «Cobrada» sigue al estatus: PAGADA se cobra por su total. Mientras el
       // monto no se escriba a mano, sigue a base + IVA aunque se escriban después del estatus.
       if (coleccion === "FACTURAS") {
@@ -360,7 +364,11 @@ function AdmForm({
     });
   };
 
-  const campos = def.campos.filter((c) => !c.oculto);
+  const campos = admEsLibro(coleccion) ? [
+    ...def.campos.filter((c) => ["PeriodoDesde", "PeriodoHasta"].includes(c.key)),
+    ...ADM_LIBRO_COLUMNAS[coleccion].map((c) => ({ ...c, requerido: def.campos.find((f) => f.key === c.key)?.requerido })),
+    ...def.campos.filter((c) => !c.oculto && !["PeriodoDesde", "PeriodoHasta"].includes(c.key) && !ADM_LIBRO_COLUMNAS[coleccion].some((f) => f.key === c.key)).map((c) => ({ ...c, seccion: "Datos adicionales" })),
+  ] : def.campos.filter((c) => !c.oculto);
 
   return (
     <div className="overlay open" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
@@ -504,8 +512,7 @@ function AdmForm({
     if (coleccion === "COMPRAS" && key === "Total") return admDinero(numero("Base") + numero("IVA"));
     if (coleccion === "FACTURAS" && key === "Total") return admImporte(admR4(numero("Base") + numero("IVA")));
     if (coleccion === "FACTURAS" && key === "Saldo") return admImporte(admR4(numero("Base") + numero("IVA") - numero("MontoCobrado")));
-    if (coleccion === "RECIBOS" && key === "Retencion") return admDinero(numero("Monto") * numero("PctRetencion"));
-    if (coleccion === "RECIBOS" && key === "Neto") return admDinero(numero("Monto") * (1 - numero("PctRetencion")));
+    if (coleccion === "RECIBOS" && key === "Neto") return admDinero(numero("Monto"));
     if (coleccion === "ORDENES" && key === "PorCobrar") return admDinero(numero("Monto") - numero("Cobrado"));
     return "—";
   }

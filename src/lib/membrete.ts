@@ -104,9 +104,9 @@ export function membretePieHtml(): string {
 }
 
 /** Hoja completa para los documentos armados como texto: estilos + membrete + pie. */
-export function membreteDocumento(titulo: string, cuerpo: string, estilos: string, orientacion: "letter" | "a4-horizontal" = "letter", lineas: string[] = []): string {
+export function membreteDocumento(titulo: string, cuerpo: string, estilos: string, orientacion: "letter" | "a4-horizontal" | "a3-horizontal" = "letter", lineas: string[] = []): string {
   // Sin «size» en vertical: la hoja la elige el usuario en el diálogo (carta, A4 u oficio); el diseño cabe en las tres.
-  const pagina = orientacion === "a4-horizontal" ? "@page{size:A4 landscape;margin:0}" : "@page{margin:0}";
+  const pagina = orientacion === "a3-horizontal" ? "@page{size:A3 landscape;margin:0}" : orientacion === "a4-horizontal" ? "@page{size:A4 landscape;margin:0}" : "@page{margin:0}";
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(titulo)}</title><style>
 *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}body{font:13px Arial,Helvetica,sans-serif;color:#1c1c1e;color-scheme:light}
 .hoja{padding:0 12mm 10mm}

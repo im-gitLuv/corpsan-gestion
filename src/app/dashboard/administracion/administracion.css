@@ -5,6 +5,22 @@
    ════════════════════════════════════════════════════════════════ */
 
 /* Página y pestañas */
+.libro-contable .adm-encabezado>div:last-child{flex-wrap:wrap;justify-content:flex-end}
+.libro-contable .toolbar{flex-wrap:wrap;gap:10px}
+.libro-exportar{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.libro-filtros{padding:16px 18px;background:var(--card,#fff);border:1px solid var(--border,#e5e5ea);border-radius:14px}
+.libro-filtros p{margin:0 0 10px auto;color:#777}
+.libro-contable>.adm-modulo>.tbl-wrap{max-width:100%;max-height:660px;overflow:auto;overscroll-behavior:contain;border-radius:12px;border:1px solid var(--border,#e5e5ea)}
+.libro-contable>.adm-modulo>.tbl-wrap>.tbl{min-width:4100px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.libro-contable>.adm-modulo>.tbl-wrap>.tbl th{white-space:normal;text-align:center;vertical-align:middle;line-height:1.3;padding:12px 10px;position:sticky;top:32px;z-index:2;background:var(--card,#fff)}
+.libro-contable>.adm-modulo>.tbl-wrap>.tbl .libro-grupos th{top:0;height:32px;padding:7px 10px;background:#fff2c7;color:#705300;letter-spacing:.08em}
+.libro-contable>.adm-modulo>.tbl-wrap>.tbl td{white-space:normal;overflow-wrap:anywhere;vertical-align:top;font-size:13px;padding:11px 10px;border-bottom:1px solid var(--border,#ededf0)}
+.libro-contable>.adm-modulo>.tbl-wrap>.tbl thead tr:last-child th:nth-child(1){width:72px}
+.libro-contable>.adm-modulo>.tbl-wrap>.tbl thead tr:last-child th:nth-child(4){width:250px}
+.libro-contable>.adm-modulo>.tbl-wrap>.tbl tfoot td{background:#fff4d3;font-weight:700;border-top:2px solid #edb629}
+.libro-numero{font-variant-numeric:tabular-nums;white-space:nowrap;display:block;text-align:right}
+.adm-import-vista{overflow:auto;max-height:350px}.adm-import-vista th{min-width:120px;white-space:normal}
+@media(max-width:760px){.libro-contable .adm-encabezado{flex-direction:column}.libro-contable .adm-encabezado>div:last-child{justify-content:flex-start}.libro-filtros p{width:100%;margin:0}.libro-exportar{margin-left:0}}
 .adm-page{display:flex;flex-direction:column;gap:18px}
 .adm-page>.adm-intro h3{font-size:24px}
 .adm-page>.adm-intro p{color:#6d6d72;margin-top:4px}

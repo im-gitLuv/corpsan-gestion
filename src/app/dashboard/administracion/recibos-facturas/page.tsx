@@ -4,8 +4,8 @@ import { membreteDocumento } from "@/lib/membrete";
 
 /**
  * Recibos y Facturación.
- *  · Recibos eventuales: trabajos sin factura, con retención de ISLR
- *    (2 % servicios · 1 % honorarios), referencia bancaria y voucher.
+ *  · Recibos eventuales: pagos adicionales sin retenciones,
+ *    con referencia bancaria y voucher.
  *  · Facturación: registro de facturas emitidas 2021-2026 con su estatus
  *    (FacturasRegistro), cobradas y pendientes.
  *  · Pagos semanales: anticipos S1–S4 del mes tomados de la nómina
@@ -17,7 +17,7 @@ import SlideTabs from "@/components/SlideTabs";
 import AdmModule from "@/components/AdmModule";
 import FacturasRegistro from "@/components/FacturasRegistro";
 import { useAdm, useBancos } from "@/lib/adm-store";
-import { ADM_PORTALES, ADM_RETENCION_RECIBO, admCalcularFila, admDinero, type AdmRow } from "@/lib/adm";
+import { ADM_PORTALES, admCalcularFila, admDinero, type AdmRow } from "@/lib/adm";
 import { apiPost, getUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useData } from "@/lib/store";
@@ -65,7 +65,6 @@ function imprimirRecibo(r: AdmRow) {
   <h2>Detalles del pago</h2>
   <table class="totales">
     ${filaHtml("Monto bruto", dinero(calc.Monto))}
-    ${filaHtml("Retención ISLR (" + Number(Number(calc.PctRetencion || 0) * 100).toLocaleString("es-VE") + " %)", dinero(calc.Retencion))}
     ${filaHtml("Neto pagado", dinero(calc.Neto))}
     ${filaHtml("Banco", r.Banco)}
     ${filaHtml("Referencia", r.Referencia)}
@@ -108,7 +107,6 @@ export default function RecibosFacturasPage() {
     const validos = recibos.filter((r) => String(r.Estado ?? "") !== "Anulado");
     return {
       monto: validos.reduce((s, r) => s + numero(r.Monto), 0),
-      retencion: validos.reduce((s, r) => s + numero(admCalcularFila("RECIBOS", r).Retencion), 0),
       neto: validos.reduce((s, r) => s + numero(admCalcularFila("RECIBOS", r).Neto), 0),
       cantidad: validos.length,
     };
@@ -118,7 +116,7 @@ export default function RecibosFacturasPage() {
     <div className="adm-page">
       <div className="adm-intro">
         <h3>Recibos y facturación</h3>
-        <p>Recibos de trabajos eventuales con retención de ISLR, control de facturas emitidas y resumen de los pagos semanales.</p>
+        <p>Recibos de pagos eventuales, control de facturas emitidas y resumen de los pagos semanales.</p>
       </div>
       {api.error && <p className="adm-notice error" role="alert">{api.error} <button className="adm-texto-accion" onClick={() => void api.recargar()}>Reintentar</button></p>}
 
@@ -140,7 +138,7 @@ export default function RecibosFacturasPage() {
             api={api}
             coleccion="RECIBOS"
             titulo="Recibos de trabajos eventuales"
-            descripcion="Personas que no emiten factura: el recibo registra la retención de ISLR (2 % servicio · 1 % honorarios), la referencia bancaria y el voucher. Usa el icono de documento para generar el PDF."
+            descripcion="Pagos adicionales eventuales: el monto se paga íntegro, sin retenciones. Registra la referencia bancaria y el voucher. Usa el icono de documento para generar el PDF."
             textoNuevo="+ Nuevo recibo"
             busqueda="Buscar por nombre, cédula, concepto…"
             bancos={bancos}
@@ -172,7 +170,6 @@ export default function RecibosFacturasPage() {
                 <div className="cards">
                   <div className="card-kpi"><small>Recibos emitidos</small><strong>{kpiRecibos.cantidad}</strong></div>
                   <div className="card-kpi"><small>Monto total</small><strong>{<CurrencyValue amount={kpiRecibos.monto} currency="VES">{admDinero(kpiRecibos.monto)}</CurrencyValue>}</strong></div>
-                  <div className="card-kpi"><small>Retenciones ISLR</small><strong>{<CurrencyValue amount={kpiRecibos.retencion} currency="VES">{admDinero(kpiRecibos.retencion)}</CurrencyValue>}</strong></div>
                   <div className="card-kpi"><small>Neto pagado</small><strong>{<CurrencyValue amount={kpiRecibos.neto} currency="VES">{admDinero(kpiRecibos.neto)}</CurrencyValue>}</strong></div>
                 </div>
                 <div className="adm-alertas">
@@ -208,7 +205,6 @@ export default function RecibosFacturasPage() {
                 Nombre: emp.nombre || "",
                 Cedula: String(emp.cedula ?? ""),
                 Tipo: "Servicio",
-                PctRetencion: ADM_RETENCION_RECIBO.Servicio,
               },
             });
           }}
@@ -387,7 +383,6 @@ function PagosSemanales({ api, user, conn }: { api: ReturnType<typeof useAdm>; u
             return (
               <div key={String(r.ID)} className="adm-alerta-fila ok">
                 <span><b>{r.Nombre} · {r.Concepto}</b><small>Referencia: {r.Referencia || "—"} · {r.Banco || "—"}</small></span>
-                <span className="pill wa">Retención {<CurrencyValue amount={calc.Retencion} currency="VES">{admDinero(calc.Retencion)}</CurrencyValue>}</span>
                 <small>Neto {<CurrencyValue amount={calc.Neto} currency="VES">{admDinero(calc.Neto)}</CurrencyValue>}</small>
               </div>
             );

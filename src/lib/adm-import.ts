@@ -6,6 +6,7 @@
 // mismas reglas en el navegador y en el backend.
 // ════════════════════════════════════════════════════════════════
 import { ADM_COLECCIONES, ADM_ESTATUS_FACTURA, admR4, type AdmRow } from "./adm";
+import { parsearLibro, type PeriodoLibro } from "./libro-import";
 
 interface EsquemaImportacion {
   descripcion: string;
@@ -74,6 +75,10 @@ const MAPA_FACTURAS: Record<string, string> = {
 };
 
 const ESQUEMAS: Record<string, EsquemaImportacion> = {
+  VENTAS: {
+    descripcion: "Carga el CSV del libro de ventas de contaduría. Conserva sus 29 columnas, incluidos los encabezados repetidos.",
+    que: "venta", mapa: {},
+  },
   COMPRAS: {
     descripcion: "Pega aquí las columnas copiadas de Excel (una compra por fila) o carga un CSV.",
     que: "compra",
@@ -191,7 +196,10 @@ export interface ImportacionParseada {
   error: string;
 }
 
-export function parsearImportacion(coleccion: string, texto: string): ImportacionParseada {
+export function parsearImportacion(coleccion: string, texto: string, periodo?: PeriodoLibro): ImportacionParseada {
+  if (coleccion === "VENTAS" || (coleccion === "COMPRAS" && /nombre\s+o\s+raz[oó]n|tipo\s+de\s+proveedor|total\s+compras\s+con\s+iva/i.test(texto))) {
+    return parsearLibro(coleccion as "COMPRAS" | "VENTAS", texto, periodo);
+  }
   const def = ADM_COLECCIONES[coleccion], esquema = ESQUEMAS[coleccion];
   const vacio: ImportacionParseada = { entradas: [], reconocidas: [], errores: [], error: "" };
   if (!def || !esquema) return { ...vacio, error: "Esta colección no admite importación." };

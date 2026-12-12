@@ -11,15 +11,15 @@ const a = context.exports;
 assert.equal(a.admValidar('COMPRAS', { Fecha: '2026-11-12', Proveedor: 'Inversiones XYZ', Base: 1000, Concepto: 'Compra de materiales' }), '');
 assert.match(a.admValidar('COMPRAS', { Fecha: '2026-11-12', Base: 1000, Concepto: 'x' }), /Proveedor/);
 assert.match(a.admValidar('COMPRAS', { Fecha: '12-11-2026', Proveedor: 'x', Base: 1, Concepto: 'x' }), /formato de fecha/);
-assert.match(a.admValidar('COMPRAS', { Fecha: '2026-11-12', Proveedor: 'x', Base: -5, Concepto: 'x' }), /número válido/);
+assert.match(a.admValidar('COMPRAS', { Fecha: '2026-11-12', Proveedor: 'x', Base: 'inválido', Concepto: 'x' }), /número válido/);
 assert.match(a.admValidar('COMPRAS', { Fecha: '2026-11-12', Proveedor: 'x', Base: 1, Concepto: 'x', Tipo: 'Otro raro' }), /no válido/);
-assert.match(a.admValidar('RECIBOS', { Fecha: '2026-11-12', Nombre: 'x', Cedula: '1', Tipo: 'Servicio', Concepto: 'x', Monto: 100, Referencia: '1' }), /% de retención/);
+assert.equal(a.admValidar('RECIBOS', { Fecha: '2026-11-12', Nombre: 'x', Cedula: '1', Tipo: 'Servicio', Concepto: 'x', Monto: 100, Referencia: '1' }), '');
 
 // Cálculos derivados
 assert.equal(a.admCalcularFila('COMPRAS', { Base: 1000, IVA: 160 }).Total, 1160);
 assert.equal(a.admCalcularFila('FACTURAS', { Base: 1000, IVA: 160, MontoCobrado: 500 }).Saldo, 660);
-assert.equal(a.admCalcularFila('RECIBOS', { Monto: 500, PctRetencion: 0.02 }).Retencion, 10);
-assert.equal(a.admCalcularFila('RECIBOS', { Monto: 500, PctRetencion: 0.02 }).Neto, 490);
+assert.equal(a.admCalcularFila('RECIBOS', { Monto: 500, PctRetencion: 0.02 }).Retencion, 0);
+assert.equal(a.admCalcularFila('RECIBOS', { Monto: 500, PctRetencion: 0.02 }).Neto, 500);
 assert.equal(a.admCalcularFila('ORDENES', { Monto: 8000, Cobrado: 2500 }).PorCobrar, 5500);
 
 // Alertas de declaraciones: 5 días antes y 1 día antes
@@ -236,12 +236,13 @@ const c2 = backend.admSave('test', 'COMUNICACIONES', { Fecha: '2026-11-12', Dire
 assert.equal(c2.id, 'CS-2026-E-DIR-00002');
 assert.equal(backend.admRows('COMUNICACIONES').length, 2);
 
-// Recibos eventuales: retención persistida con sus totales
+// Recibos eventuales: ignora cualquier retención antigua que envíe un cliente.
 const r1 = backend.admSave('test', 'RECIBOS', { Fecha: '2026-11-12', Nombre: 'Reparaciones AC', Cedula: '9876543', Tipo: 'Servicio', Concepto: 'Mantenimiento de aires', Monto: 500, PctRetencion: 0.02, Banco: 'BNC', Referencia: 'TRF-889', Estado: 'Emitido' });
 assert(r1.ok);
 const filaRecibo = backend.admRows('RECIBOS')[0];
-assert.equal(filaRecibo.Retencion, 10);
-assert.equal(filaRecibo.Neto, 490);
+assert.equal(filaRecibo.Retencion, 0);
+assert.equal(filaRecibo.PctRetencion, 0);
+assert.equal(filaRecibo.Neto, 500);
 
 // Validación del backend: rechaza sin escribir ninguna fila (la pestaña se crea con solo encabezado)
 assert.equal(backend.admSave('test', 'DECLARACIONES', { Impuesto: 'ISLR', Periodo: '2026-11' }).ok, false);

@@ -7,7 +7,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/adm.ts', 'utf8'),
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, contexto);
 const a = contexto.exports;
-const ctxImport = { exports: {}, require: (n) => (n === './adm' ? a : require(n)), Date, Intl, console, Object, Number, Math, JSON, String, RegExp, Array, Map, Set };
+const ctxImport = { exports: {}, require: (n) => (n === './adm' ? a : n === './libro-import' ? require('./load-ts.cjs')('src/lib/libro-import.ts') : require(n)), Date, Intl, console, Object, Number, Math, JSON, String, RegExp, Array, Map, Set };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/adm-import.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, ctxImport);
@@ -167,7 +167,7 @@ const compraSinCab = i.parsearImportacion('COMPRAS', tabla(['05/12/2026', 'Distr
 assert.equal(compraSinCab.error, ''); assert.equal(compraSinCab.entradas.length, 1); assert.equal(compraSinCab.entradas[0].Concepto, 'Papelería diciembre'); assert.equal(compraSinCab.entradas[0].Base, 1234.56);
 const l4 = a.admPrepararImportacion('COMPRAS', compraCab.entradas, [], HOY);
 assert.equal(l4.errores.length, 0); assert.equal(l4.filas[0].ID, 'CP-2026-0001'); assert.equal(l4.filas[0].Total, 1455.78);
-assert.equal(a.admPrepararImportacion('COMPRAS', compraCab.entradas, l4.filas, HOY).duplicadas.length, 0); // las compras no tienen clave única
+assert.equal(a.admPrepararImportacion('COMPRAS', compraCab.entradas, l4.filas, HOY).duplicadas.length, 1); // clave fiscal por período, RIF y documento
 assert.match(i.parsearImportacion('DECLARACIONES', 'x').error, /no admite importación/);
 assert.equal(i.textosImportacion('FACTURAS').que, 'factura');
 

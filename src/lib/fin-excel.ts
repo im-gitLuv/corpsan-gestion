@@ -105,8 +105,8 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-type Celda = string | number | { v: string | number; s: number };
-interface Hoja {
+export type Celda = string | number | { v: string | number; s: number };
+export interface Hoja {
   nombre: string;
   filas: Celda[][];
   /** Anchos de columna en caracteres (índice 0 = columna A). */
@@ -115,6 +115,9 @@ interface Hoja {
   combinadas?: string[];
   /** Filas congeladas desde arriba (1 = solo el encabezado). */
   congelar?: number;
+  alturas?: Record<number, number>;
+  /** Configuración de los libros fiscales anchos. */
+  fiscal?: boolean;
 }
 
 function hojaXML(hoja: Hoja): string {
@@ -128,7 +131,8 @@ function hojaXML(hoja: Hoja): string {
       if (texto === "") return "";
       return `<c r="${ref}" s="${valor.s}" t="inlineStr"><is><t xml:space="preserve">${xml(texto)}</t></is></c>`;
     }).join("");
-    return `<row r="${r + 1}">${celdas}</row>`;
+    const altura = hoja.alturas?.[r + 1];
+    return `<row r="${r + 1}"${altura ? ` ht="${altura}" customHeight="1"` : ""}>${celdas}</row>`;
   }).join("");
   const maxCol = Math.max(1, ...hoja.filas.map(f => f.length));
   const cols = hoja.anchos?.length
@@ -139,7 +143,7 @@ function hojaXML(hoja: Hoja): string {
   const combinadas = hoja.combinadas?.length
     ? `<mergeCells count="${hoja.combinadas.length}">${hoja.combinadas.map(r => `<mergeCell ref="${r}"/>`).join("")}</mergeCells>` : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${colName(maxCol)}${Math.max(1, hoja.filas.length)}"/>${vista}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${filas}</sheetData>${combinadas}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${hoja.fiscal ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ""}<dimension ref="A1:${colName(maxCol)}${Math.max(1, hoja.filas.length)}"/>${vista}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${filas}</sheetData>${combinadas}${hoja.fiscal ? '<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.15" footer="0.15"/><pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' : ""}</worksheet>`;
 }
 
 /** Ensambla el libro XLSX a partir de hojas ya construidas. */
@@ -151,7 +155,7 @@ export function construirXlsx(hojas: Hoja[]): Uint8Array {
   const relsRaiz = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${xml(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`;
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${xml(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames>${hojas.map((h, i) => h.fiscal ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${xml(h.nombre.replace(/'/g, "''"))}'!$1:$5</definedName>` : "").join("")}</definedNames></workbook>`;
   const relsWorkbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   return zip([

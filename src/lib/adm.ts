@@ -26,6 +26,8 @@ export interface AdmCampo {
   secundaria?: boolean;
   /** Decimales que conserva el importe al mostrarse (el IVA de una factura lleva cuatro). */
   decimales?: number;
+  /** Grupo fiscal del encabezado (también se usa en CSV, Excel y PDF). */
+  grupo?: string;
 }
 
 export interface AdmConsecutivo {
@@ -71,8 +73,6 @@ export const ADM_ESTATUS_FACTURA = [
 ];
 /** Estatus que se registran solo con el número y el control de la factura, sin cliente ni monto. */
 const FACTURA_SIN_DATOS = ["ANULADA", "OTRA EMPRESA"];
-/** Retención de ISLR sobre recibos eventuales: 2 % servicios · 1 % honorarios (criterio de administración). */
-export const ADM_RETENCION_RECIBO: Record<string, number> = { Servicio: 0.02, Honorarios: 0.01 };
 /** Portales oficiales para consulta de RIF y solvencias (enlaces verificados). */
 export const ADM_PORTALES = [
   { nombre: "SENIAT · Portal fiscal", url: "https://www.seniat.gob.ve" },
@@ -84,6 +84,61 @@ const campo = (key: string, label: string, tipo: AdmCampo["tipo"], extra: Partia
   ({ key, label, tipo, ...extra });
 
 const ACTUALIZADO = campo("Actualizado", "Actualizado", "fecha", { oculto: true, autogenerado: true });
+
+export type TipoLibro = "COMPRAS" | "VENTAS";
+const fiscal = (key: string, label: string, tipo: AdmCampo["tipo"] = "texto", grupo?: string): AdmCampo =>
+  campo(key, label, tipo, { tabla: true, grupo, seccion: grupo || "Documento" });
+
+/** Orden y nombres de las 42 hojas de contaduría entregadas en diciembre de 2026. */
+export const ADM_LIBRO_COLUMNAS: Record<TipoLibro, AdmCampo[]> = {
+  COMPRAS: [
+    fiscal("Operacion", "N° Op", "numero"), fiscal("Fecha", "Fecha", "fecha"),
+    fiscal("RIF", "N°R.I.F."), fiscal("Proveedor", "Nombre o Razón Social"), fiscal("TipoProveedor", "Tipo de Proveedor"),
+    fiscal("NComprobante", "N° de Comprobante Retención"), fiscal("FechaRetencion", "Fecha Aplicación Retención", "fecha"),
+    fiscal("PlanillaImportacion", "N° Planilla Importación C-80/C-81"), fiscal("ExpedienteImportacion", "N° Expediente Importación"),
+    fiscal("DeclaracionAduana", "N° Declaración Aduana"), fiscal("FechaAduana", "Fecha de Declaración Aduana", "fecha"),
+    fiscal("Factura", "N° de Factura"), fiscal("NControl", "N° de Control"),
+    fiscal("NotaDebito", "N° Nota de Débito"), fiscal("NotaCredito", "N° Nota de Crédito"),
+    fiscal("TipoTransaccion", "Tipo de Transacción"), fiscal("DocumentoAfectado", "N° Documento Afectado"),
+    fiscal("TotalImportaciones", "Total Importaciones Con IVA", "numero", "IMPORTACIONES"),
+    fiscal("ImportacionesExentas", "Importaciones Exentas/Exoneradas", "numero", "IMPORTACIONES"),
+    fiscal("BaseImportacion", "Base Imponible", "numero", "IMPORTACIONES"),
+    fiscal("AlicuotaImportacion", "% Alicuota", "numero", "IMPORTACIONES"),
+    fiscal("IVAImportacion", "Impuesto IVA", "numero", "IMPORTACIONES"),
+    fiscal("Total", "Total Compras Con IVA", "numero", "INTERNAS"),
+    fiscal("SinCredito", "Compras Sin Derecho a Crédito", "numero", "INTERNAS"),
+    fiscal("Exentas", "Compras Exentas", "numero", "INTERNAS"), fiscal("Exoneradas", "Compras Exoneradas", "numero", "INTERNAS"),
+    fiscal("NoSujetas", "Compras No Sujetas", "numero", "INTERNAS"), fiscal("Base", "Base Imponible", "numero", "INTERNAS"),
+    fiscal("Alicuota", "% Alicuota", "numero", "INTERNAS"), fiscal("IVA", "Impuesto IVA", "numero", "INTERNAS"),
+    fiscal("IVARetenido", "IVA Retenido (al Vendedor)", "numero"), fiscal("AnticipoIVA", "Anticipo de IVA (Importación)", "numero"),
+  ],
+  VENTAS: [
+    fiscal("Operacion", "N° Op", "numero"), fiscal("Fecha", "Fecha", "fecha"), fiscal("RIF", "N° R.I.F."),
+    fiscal("Cliente", "Nombre o Razón Social"), fiscal("PlanillaExportacion", "N° Planilla de Exportación"),
+    fiscal("Factura", "N° de Factura"), fiscal("Talonario", "Talonario"), fiscal("MaquinaFiscal", "N° Registro de  Maquina Fiscal"),
+    fiscal("ReporteZ", "N° De Reporte Z"), fiscal("NControl", "N° De Control"),
+    fiscal("NotaDebito", "N° Nota de Débito"), fiscal("NotaCredito", "N° Nota de Crédito"),
+    fiscal("TipoTransaccion", "Tipo de Transacción"), fiscal("DocumentoAfectado", "N° Documento Afectado"),
+    fiscal("FechaRetencion", "Fecha Comprobante Retención", "fecha"), fiscal("NComprobante", "N° Comprobante Retención"),
+    fiscal("Total", "Total Ventas Con IVA", "numero"),
+    fiscal("ExentasImportacion", "Ventas Exentas", "numero", "IMPORTACIONES"),
+    fiscal("ExoneradasImportacion", "Ventas Exoneradas/No Sujetas", "numero", "IMPORTACIONES"),
+    fiscal("BaseImportacion", "Base Imponible", "numero", "IMPORTACIONES"),
+    fiscal("AlicuotaImportacion", "% Alicuota", "numero", "IMPORTACIONES"),
+    fiscal("IVAImportacion", "Impuesto IVA", "numero", "IMPORTACIONES"),
+    fiscal("Exentas", "Ventas Exentas", "numero", "INTERNAS"),
+    fiscal("Exoneradas", "Ventas Exoneradas/No Sujetas", "numero", "INTERNAS"),
+    fiscal("Base", "Base Imponible", "numero", "INTERNAS"), fiscal("Alicuota", "% Alicuota", "numero", "INTERNAS"),
+    fiscal("IVA", "Impuesto IVA", "numero", "INTERNAS"), fiscal("Exportaciones", "Exportaciones", "numero"),
+    fiscal("IVARetenido", "IVA Retenido por Comprador", "numero"),
+  ],
+};
+
+const PERIODO_LIBRO = [
+  campo("PeriodoDesde", "Período contable desde", "fecha", { seccion: "Período contable" }),
+  campo("PeriodoHasta", "Período contable hasta", "fecha", { seccion: "Período contable" }),
+];
+export const admEsLibro = (coleccion: string): coleccion is TipoLibro => coleccion === "COMPRAS" || coleccion === "VENTAS";
 
 // ────────────────────────────────────────────────────────────
 // Colecciones (una pestaña por cada una; los "headers" del sheet
@@ -101,16 +156,24 @@ export const ADM_COLECCIONES: Record<string, AdmColeccion> = {
       campo("Tipo", "Tipo", "select", { opciones: ["Compra", "Gasto", "Servicio"], tabla: true }),
       campo("Documento", "Documento", "select", { opciones: ["Factura", "Recibo", "Nota de crédito", "Nota de débito"], tabla: true }),
       campo("NControl", "N° de control", "texto"),
-      campo("Base", "Base imponible", "numero", { requerido: true, tabla: true }),
+      campo("Base", "Base imponible", "numero", { tabla: true }),
       campo("IVA", "IVA", "numero", { tabla: true }),
-      campo("Total", "Total", "numero", { tabla: true, autogenerado: true }),
+      campo("Total", "Total Compras Con IVA", "numero", { tabla: true }),
       campo("RetencionISLR", "Retención ISLR practicada", "numero", { tabla: true, ayuda: "Comprobante de retención emitido al proveedor" }),
       campo("NComprobante", "N° comprobante retención", "texto"),
       campo("FormaPago", "Forma de pago", "select", { opciones: ["Transferencia", "Pago Móvil", "Efectivo", "Cheque", "Tarjeta"], tabla: true }),
       campo("Banco", "Banco", "texto", { tabla: true, ayuda: "Cuenta de CorpSan con la que se pagó" }),
-      campo("Concepto", "Concepto", "textarea", { full: true, requerido: true }),
+      campo("Concepto", "Concepto", "textarea", { full: true }),
       ACTUALIZADO,
+      ...PERIODO_LIBRO,
+      ...ADM_LIBRO_COLUMNAS.COMPRAS.filter((c) => !["Fecha", "Proveedor", "RIF", "NControl", "Base", "IVA", "Total", "NComprobante"].includes(c.key)),
     ],
+  },
+  VENTAS: {
+    hoja: "ADM_VENTAS", nombre: "Libro de ventas", orden: "Fecha",
+    consecutivo: { campo: "ID", prefijo: "VT", ancho: 4 },
+    campos: [campo("ID", "N° interno", "texto", { oculto: true, autogenerado: true }), ...PERIODO_LIBRO,
+      ...ADM_LIBRO_COLUMNAS.VENTAS.map((c) => ({ ...c, requerido: ["Fecha", "Cliente", "RIF"].includes(c.key) })), ACTUALIZADO],
   },
   RECIBOS: {
     hoja: "ADM_RECIBOS", nombre: "Recibos eventuales", orden: "Fecha",
@@ -121,11 +184,12 @@ export const ADM_COLECCIONES: Record<string, AdmColeccion> = {
       campo("Nombre", "Nombre de la persona", "texto", { requerido: true, tabla: true }),
       campo("Cedula", "Cédula", "texto", { requerido: true, tabla: true }),
       campo("RIF", "RIF", "texto", { tabla: true, ayuda: "Si no lo trae, se consulta con la cédula en el portal del SENIAT" }),
-      campo("Tipo", "Tipo", "select", { opciones: ["Servicio", "Honorarios"], requerido: true, tabla: true, ayuda: "Servicio retiene 2 % de ISLR · Honorarios 1 %" }),
+      campo("Tipo", "Tipo", "select", { opciones: ["Servicio", "Honorarios"], requerido: true, tabla: true }),
       campo("Concepto", "Concepto del trabajo", "texto", { requerido: true, tabla: true, ayuda: "Trabajos eventuales sin factura (p. ej. reparación de aires acondicionados)" }),
       campo("Monto", "Monto", "numero", { requerido: true, tabla: true }),
-      campo("PctRetencion", "% retención", "numero", { tabla: true, min: 0, max: 0.5, ayuda: "Se sugiere 2 % (servicio) o 1 % (honorarios)" }),
-      campo("Retencion", "Retención ISLR", "numero", { tabla: true, autogenerado: true }),
+      // Columnas históricas conservadas para no desplazar los registros del backend.
+      campo("PctRetencion", "% retención", "numero", { oculto: true, autogenerado: true }),
+      campo("Retencion", "Retención ISLR", "numero", { oculto: true, autogenerado: true }),
       campo("Neto", "Neto a pagar", "numero", { tabla: true, autogenerado: true }),
       campo("Banco", "Banco", "texto", { tabla: true, ayuda: "Cuenta de CorpSan desde la que se pagó" }),
       campo("Referencia", "N° referencia bancaria", "texto", { tabla: true, requerido: true, ayuda: "Número de referencia de la transferencia o pago móvil" }),
@@ -186,7 +250,7 @@ export const ADM_COLECCIONES: Record<string, AdmColeccion> = {
       campo("FechaFin", "Culminación", "fecha", { tabla: true }),
       campo("Estatus", "Estatus", "select", { opciones: ["Programada", "En ejecución", "Culminada", "Anulada"], tabla: true }),
       campo("Monto", "Monto total", "numero", { requerido: true, tabla: true }),
-      campo("Anticipos", "Anticipos recibidos", "numero", { tabla: true }),
+      campo("Anticipos", "Anticipos recibidos", "numero", { oculto: true, autogenerado: true }),
       campo("Cobrado", "Total cobrado", "numero", { tabla: true }),
       campo("PorCobrar", "Por cobrar", "numero", { tabla: true, autogenerado: true }),
       campo("Observaciones", "Observaciones", "textarea", { full: true }),
@@ -417,10 +481,11 @@ export function admValidar(coleccion: string, fila: AdmRow): string {
     const s = String(v ?? "").trim();
     if (c.requerido && !sinDatos && !s) return c.label + " es obligatorio";
     if (!s) continue;
-    if (c.tipo === "fecha" && !/^\d{4}-\d{2}-\d{2}$/.test(s)) return c.label + ": usa el formato de fecha del calendario";
+    if (c.tipo === "fecha" && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !Number.isFinite(Date.parse(s)) || new Date(s).toISOString().slice(0, 10) !== s)) return c.label + ": usa el formato de fecha del calendario";
     if (c.tipo === "numero") {
       const n = Number(s);
-      if (!Number.isFinite(n) || n < 0) return c.label + " debe ser un número válido";
+      const admiteNegativo = admEsLibro(coleccion) && !["Operacion", "Alicuota", "AlicuotaImportacion"].includes(c.key);
+      if (!Number.isFinite(n) || (!admiteNegativo && n < 0)) return c.label + " debe ser un número válido";
       if (c.min !== undefined && n < c.min) return c.label + " no puede ser menor que " + c.min;
       if (c.max !== undefined && n > c.max) return c.label + " no puede ser mayor que " + c.max;
     }
@@ -428,8 +493,12 @@ export function admValidar(coleccion: string, fila: AdmRow): string {
     if (s.length > 600) return c.label + " es demasiado extenso";
   }
   if (coleccion === "FACTURAS" && !String(fila.Factura ?? "").trim()) return "Factura N° es obligatorio";
-  if (coleccion === "RECIBOS" && !(Number(fila.PctRetencion) > 0)) {
-    return "Indica el % de retención de ISLR (2 % servicio · 1 % honorarios)";
+  if (admEsLibro(coleccion)) {
+    if (!!fila.PeriodoDesde !== !!fila.PeriodoHasta) return "Indica ambas fechas del período contable";
+    if (fila.PeriodoDesde && String(fila.PeriodoDesde) > String(fila.PeriodoHasta)) return "El inicio del período no puede ser posterior al cierre";
+    for (const key of ["Alicuota", "AlicuotaImportacion"]) {
+      if (admNumero(fila[key]) > 100) return "La alícuota debe estar entre 0 y 100";
+    }
   }
   return "";
 }
@@ -437,14 +506,19 @@ export function admValidar(coleccion: string, fila: AdmRow): string {
 /** Campos calculados en un solo lugar (frontend y backend). */
 export function admCalcularFila(coleccion: string, fila: AdmRow): AdmRow {
   const r: AdmRow = { ...fila };
-  if (coleccion === "COMPRAS") r.Total = admR2(admNumero(r.Base) + admNumero(r.IVA));
+  if (admEsLibro(coleccion) && (r.Total === undefined || r.Total === null || String(r.Total).trim() === "")) {
+    const keys = coleccion === "COMPRAS" ? ["Base", "IVA", "SinCredito", "Exentas", "Exoneradas", "NoSujetas"]
+      : ["Base", "IVA", "BaseImportacion", "IVAImportacion", "ExentasImportacion", "ExoneradasImportacion", "Exentas", "Exoneradas", "Exportaciones"];
+    r.Total = admR4(keys.reduce((s, k) => s + admNumero(r[k]), 0));
+  }
   if (coleccion === "FACTURAS") {
     r.Total = admR4(admNumero(r.Base) + admNumero(r.IVA));
     r.Saldo = admR4(admNumero(r.Total) - admNumero(r.MontoCobrado));
   }
   if (coleccion === "RECIBOS") {
-    r.Retencion = admR2(admNumero(r.Monto) * admNumero(r.PctRetencion));
-    r.Neto = admR2(admNumero(r.Monto) - admNumero(r.Retencion));
+    r.PctRetencion = 0;
+    r.Retencion = 0;
+    r.Neto = admR2(admNumero(r.Monto));
   }
   if (coleccion === "ORDENES") r.PorCobrar = admR2(admNumero(r.Monto) - admNumero(r.Cobrado));
   return r;
@@ -459,6 +533,17 @@ export function admPreparar(coleccion: string, datos: AdmRow, filas: AdmRow[], h
   if (error) return { fila: datos, error };
   const def = ADM_COLECCIONES[coleccion];
   let r = admCalcularFila(coleccion, datos);
+  if (admEsLibro(coleccion)) {
+    if (!r.PeriodoDesde && r.Fecha) {
+      const mes = String(r.Fecha).slice(0, 7);
+      r.PeriodoDesde = mes + "-01";
+      r.PeriodoHasta = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    }
+    if (r.Operacion === undefined || r.Operacion === "") {
+      r.Operacion = filas.filter((f) => f.PeriodoDesde === r.PeriodoDesde && f.PeriodoHasta === r.PeriodoHasta)
+        .reduce((n, f) => Math.max(n, admNumero(f.Operacion)), 0) + 1;
+    }
+  }
   const existente = r.ID ? filas.find(function (f) { return String(f.ID) === String(r.ID); }) : null;
   if (!existente && def && def.consecutivo) {
     // `_anio` es el año del código de un registro sin fecha (importación: el de la fila vecina).
@@ -478,6 +563,18 @@ export function admPreparar(coleccion: string, datos: AdmRow, filas: AdmRow[], h
 export function admClave(v: unknown): string {
   const s = String(v ?? "").trim().toUpperCase();
   return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, "") : s;
+}
+
+/** Identidad fiscal: el número de operación puede reiniciarse en cada archivo. */
+export function admClaveImportada(coleccion: string, fila: AdmRow): string {
+  if (!admEsLibro(coleccion)) {
+    const unico = ADM_COLECCIONES[coleccion]?.unico;
+    return unico ? admClave(fila[unico]) : "";
+  }
+  if (!["Factura", "NControl", "NotaDebito", "NotaCredito", "PlanillaImportacion", "PlanillaExportacion", "ReporteZ"].some((k) => String(fila[k] ?? "").trim())) return "";
+  const periodo = String(fila.PeriodoDesde || fila.Fecha || "").slice(0, 7);
+  return JSON.stringify([periodo, ...["RIF", "Factura", "NControl", "NotaDebito", "NotaCredito", "PlanillaImportacion", "PlanillaExportacion", "ReporteZ", "Alicuota", "AlicuotaImportacion"]
+    .map((k) => k === "RIF" ? String(fila[k] ?? "").replace(/[^a-z0-9]/gi, "").toUpperCase() : admClave(fila[k]))]);
 }
 
 /**
@@ -555,12 +652,22 @@ export function admPrepararImportacion(coleccion: string, entradas: AdmRow[], ex
   const guardadas = existentes.slice();
   const nuevas: AdmRow[] = [];
   const completadas = new Map<string, AdmRow>();
-  const claveDe = (f: AdmRow) => (def.unico ? admClave(f[def.unico as string]) : "");
+  const claveDe = (f: AdmRow) => admClaveImportada(coleccion, f);
+  const conflicto = (previa: AdmRow, datos: AdmRow, linea: number) => {
+    if (!admEsLibro(coleccion)) return false;
+    const diferente = ADM_LIBRO_COLUMNAS[coleccion].find((c) => c.tipo === "numero" && c.key !== "Operacion"
+      && String(previa[c.key] ?? "").trim() && String(datos[c.key] ?? "").trim()
+      && Math.abs(Number(previa[c.key]) - Number(datos[c.key])) > 0.000001);
+    if (!diferente) return false;
+    out.errores.push({ linea, msg: "El documento ya existe con un importe distinto en «" + diferente.label + "». Revisa o edita el registro existente." });
+    return true;
+  };
   (entradas || []).forEach(function (datos, i) {
     const linea = Number(datos._linea) || i + 2;
     const clave = claveDe(datos);
     const previa = clave ? guardadas.find(function (f) { return claveDe(f) === clave; }) : null;
     if (previa) {
+      if (conflicto(previa, datos, linea)) return;
       out.duplicadas.push({ linea, id: String(previa.ID) });
       // Un registro anterior a los campos actuales toma del archivo lo que no tenía.
       const completada = admCompletarImportada(coleccion, completadas.get(String(previa.ID)) || previa, datos, hoy);
@@ -568,7 +675,7 @@ export function admPrepararImportacion(coleccion: string, entradas: AdmRow[], ex
       return;
     }
     const repetida = clave ? nuevas.find(function (f) { return claveDe(f) === clave; }) : null;
-    if (repetida) { out.duplicadas.push({ linea, id: String(repetida.ID) }); return; }
+    if (repetida) { if (!conflicto(repetida, datos, linea)) out.duplicadas.push({ linea, id: String(repetida.ID) }); return; }
     const preparada = admPreparar(coleccion, datos, guardadas.concat(nuevas), hoy);
     if (preparada.error) { out.errores.push({ linea, msg: preparada.error }); return; }
     delete preparada.fila._linea;

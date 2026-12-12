@@ -9,13 +9,15 @@ import { useMemo, useRef, useState } from "react";
 import { Ic, Icons } from "@/components/icons";
 import { useToast } from "@/components/Toaster";
 import { admCelda } from "@/components/AdmModule";
-import { ADM_COLECCIONES, admPrepararImportacion, type AdmRow } from "@/lib/adm";
+import { ADM_COLECCIONES, ADM_LIBRO_COLUMNAS, admEsLibro, admPrepararImportacion, type AdmRow } from "@/lib/adm";
 import { parsearImportacion, textosImportacion } from "@/lib/adm-import";
 import type { AdmApi } from "@/lib/adm-store";
+import type { PeriodoLibro } from "@/lib/libro-import";
+import { gruposLibro } from "@/lib/libro-export";
 
 const MAX_ERRORES = 15, VISTA_PREVIA = 5;
 
-export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; coleccion: string; onCerrar: () => void }) {
+export default function AdmImport({ api, coleccion, onCerrar, periodo, onImportado }: { api: AdmApi; coleccion: string; onCerrar: () => void; periodo?: PeriodoLibro; onImportado?: (periodo?: PeriodoLibro) => void }) {
   const def = ADM_COLECCIONES[coleccion];
   const textos = textosImportacion(coleccion);
   const { toast } = useToast();
@@ -25,11 +27,14 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
   const [error, setError] = useState("");
   const entrada = useRef<HTMLInputElement>(null);
   const hoy = useMemo(() => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Caracas" }), []);
+  const libro = admEsLibro(coleccion);
+  const [desde, setDesde] = useState(periodo?.desde || hoy.slice(0, 7) + "-01");
+  const [hasta, setHasta] = useState(periodo?.hasta || hoy);
 
   const analisis = useMemo(() => {
-    const parseado = parsearImportacion(coleccion, texto);
+    const parseado = parsearImportacion(coleccion, texto, { desde, hasta });
     // El total solo viaja para comprobar los importes: el sistema lo calcula.
-    const entradas = parseado.entradas.map((f) => { const { Total, ...resto } = f; return resto as AdmRow; });
+    const entradas = parseado.entradas.map((f) => { if (coleccion !== "FACTURAS") return f; const { Total, ...resto } = f; return resto as AdmRow; });
     const noCuadran = coleccion === "FACTURAS"
       ? parseado.entradas
         .filter((f) => Number(f.Total) > 0 && Math.abs(Number(f.Total) - (Number(f.Base) || 0) - (Number(f.IVA) || 0)) > 0.005)
@@ -38,7 +43,7 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
     const preparacion = parseado.error ? null : admPrepararImportacion(coleccion, entradas, api.datos[coleccion] || [], hoy);
     const errores = [...parseado.errores, ...(preparacion?.errores || [])].sort((a, b) => a.linea - b.linea);
     return { entradas, reconocidas: parseado.reconocidas, noCuadran, errores, error: parseado.error, omitidas: preparacion?.duplicadas.length || 0, completadas: preparacion?.completadas.length || 0 };
-  }, [coleccion, texto, api.datos, hoy]);
+  }, [coleccion, texto, api.datos, hoy, desde, hasta]);
   // Una misma fila puede tener más de un error: se cuenta una vez.
   const filasConError = new Set(analisis.errores.map((e) => e.linea)).size;
   const nuevas = analisis.entradas.length - analisis.omitidas - filasConError;
@@ -46,7 +51,7 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
   const porCompletar = analisis.completadas;
   const que = textos?.que || "registro";
   const plural = (n: number) => (n === 1 ? que : `${que}s`);
-  const columnas = def.campos.filter((c) => c.tabla && !c.oculto).slice(0, 6);
+  const columnas = admEsLibro(coleccion) ? ADM_LIBRO_COLUMNAS[coleccion] : def.campos.filter((c) => c.tabla && !c.oculto).slice(0, 6);
 
   async function leerArchivo(file: File) {
     const buffer = await file.arrayBuffer();
@@ -70,6 +75,8 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
         r.completadas ? `${r.completadas} completada${r.completadas === 1 ? "" : "s"} con los datos del archivo` : "",
       ].filter(Boolean);
       toast(`Importación guardada: ${partes.join(" · ")}${r.omitidas ? ` · ${r.omitidas} ya estaban` : ""}.`, false);
+      const primera = analisis.entradas[0];
+      onImportado?.(primera?.PeriodoDesde ? { desde: String(primera.PeriodoDesde), hasta: String(primera.PeriodoHasta) } : undefined);
       onCerrar();
     } catch (e) {
       setError((e as Error).message || "No se pudo importar");
@@ -84,6 +91,11 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
         <button type="button" className="modal-close" aria-label="Cerrar" onClick={onCerrar} disabled={importando}>×</button>
         <h3>Importar · {def.nombre}</h3>
         <p className="tiny" style={{ color: "#6d6d72" }}>{textos?.descripcion}</p>
+        {libro && <div className="adm-filtros">
+          <label>Período contable desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} disabled={importando} /></label>
+          <label>Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} disabled={importando} /></label>
+          <p className="tiny">Si el CSV incluye «Del… al…», se usará el período del archivo. Conserva todas las columnas, aunque estén vacías.</p>
+        </div>}
         <div className="adm-import-archivo">
           <input
             ref={entrada}
@@ -91,7 +103,7 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
             accept=".csv,.txt"
             hidden
             data-testid="importar-archivo"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) void leerArchivo(f); e.target.value = ""; }}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) void leerArchivo(f).catch(() => setError("No se pudo leer el archivo CSV.")); e.target.value = ""; }}
           />
           <button type="button" className="btn sm ghost" disabled={importando} onClick={() => entrada.current?.click()}>
             <Ic d={Icons.download} /> Elegir archivo CSV
@@ -101,12 +113,12 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
         <textarea
           rows={9}
           style={{ width: "100%", fontFamily: "monospace", fontSize: 12 }}
-          placeholder={"Factura N°;N° de control;Fecha emisión;Estatus;Moneda;Cliente;Concepto;Base imponible;IVA\n0001001;00-0000101;05/03/2021;CONTABILIZADA;USD;Cliente de ejemplo, C.A.;Servicio de transporte;1000,00;160,00"}
+          placeholder={libro ? columnas.map((c) => c.label).join(";") : "Factura N°;N° de control;Fecha emisión;Estatus;Moneda;Cliente;Concepto;Base imponible;IVA\n0001001;00-0000101;05/03/2021;CONTABILIZADA;USD;Cliente de ejemplo, C.A.;Servicio de transporte;1000,00;160,00"}
           value={texto}
           onChange={(e) => { setTexto(e.target.value); setArchivo(""); }}
           disabled={importando}
         />
-        {!texto && <p className="tiny">La primera línea debe traer el nombre de cada columna; las que no se reconozcan se ignoran.</p>}
+        {!texto && <p className="tiny">{libro ? "Puedes incluir el membrete, los grupos y la fila de totales del Excel; se importan únicamente las operaciones." : "La primera línea debe traer el nombre de cada columna; las que no se reconozcan se ignoran."}</p>}
         {texto && analisis.error && <p className="adm-notice error" role="alert">{analisis.error}</p>}
         {texto && !analisis.error && (
           <>
@@ -118,6 +130,7 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
             <p className="tiny">
               Columnas leídas: {analisis.reconocidas.map((k) => def.campos.find((c) => c.key === k)?.label || k).join(", ")}.
             </p>
+            {libro && analisis.entradas[0] && <p className="adm-notice">Período del libro: <b>{String(analisis.entradas[0].PeriodoDesde)} al {String(analisis.entradas[0].PeriodoHasta)}</b>. Las fechas de factura se conservan.</p>}
           </>
         )}
         {analisis.noCuadran.length > 0 && (
@@ -138,10 +151,10 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
         {texto && !analisis.error && analisis.entradas.length > 0 && (
           <div className="tbl-wrap adm-import-vista">
             <table className="tbl">
-              <thead><tr>{columnas.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+              <thead>{admEsLibro(coleccion) && <tr>{gruposLibro(coleccion).map((g) => <th key={g.desde} colSpan={g.cantidad}>{g.nombre || "Documento"}</th>)}</tr>}<tr>{columnas.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
               <tbody>
                 {analisis.entradas.slice(0, VISTA_PREVIA).map((f) => (
-                  <tr key={String(f._linea)}>{columnas.map((c) => <td key={c.key}>{admCelda(c, f, true)}</td>)}</tr>
+                  <tr key={String(f._linea)}>{columnas.map((c) => <td key={c.key}>{libro ? c.tipo === "numero" && typeof f[c.key] === "number" ? Number(f[c.key]).toLocaleString("es-VE", { maximumFractionDigits: 4 }) : String(f[c.key] ?? "—") : admCelda(c, f, true)}</td>)}</tr>
                 ))}
               </tbody>
             </table>
@@ -154,7 +167,7 @@ export default function AdmImport({ api, coleccion, onCerrar }: { api: AdmApi; c
           <button
             type="button"
             className="btn sm"
-            disabled={importando || (nuevas <= 0 && !porCompletar) || analisis.errores.length > 0}
+            disabled={importando || !!analisis.error || (nuevas <= 0 && !porCompletar) || analisis.errores.length > 0}
             onClick={() => void importar()}
           >{importando ? "Importando…" : analisis.errores.length ? "Corrige los errores" : nuevas > 0 ? `Importar ${nuevas}` : porCompletar ? `Completar ${porCompletar}` : "Importar"}</button>
         </div>
