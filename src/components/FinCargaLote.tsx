@@ -16,11 +16,11 @@ const MIN_FILAS = 10, MAX_FILAS = 20, MAX_ERRORES = 12;
 
 interface Fila extends Record<string, string> {
   key: string; Fecha: string; Cuenta: string; Tipo: "SALIDA" | "ENTRADA"; Monto: string;
-  Referencia: string; Concepto: string; Contraparte: string; Metodo: string; Codigo: string; Conciliado: string;
+  Referencia: string; Concepto: string; Contraparte: string; Metodo: string; Factura: string; Codigo: string; Conciliado: string;
 }
 const nuevaFila = (defectos: Partial<Fila>): Fila => ({
   key: crypto.randomUUID(), Fecha: "", Cuenta: "", Tipo: "SALIDA", Monto: "",
-  Referencia: "", Concepto: "", Contraparte: "", Metodo: "Transferencia", Codigo: "", Conciliado: "Pendiente", ...defectos,
+  Referencia: "", Concepto: "", Contraparte: "", Metodo: "Transferencia", Factura: "", Codigo: "", Conciliado: "Pendiente", ...defectos,
 });
 // Solo cuentan como «con datos» las filas donde el usuario escribió algo:
 // la fecha y la cuenta vienen rellenas por defecto y no bastan por sí solas.
@@ -48,7 +48,7 @@ export default function FinCargaLote({
   const entradas = useMemo(() => filas.filter(conDatos).map((f, i) => ({
     _linea: i + 1, Fecha: f.Fecha, Cuenta: f.Cuenta, Tipo: f.Tipo, Monto: f.Monto,
     Referencia: f.Referencia, Concepto: f.Concepto, Contraparte: f.Contraparte,
-    Metodo: f.Metodo, Codigo: f.Codigo, Conciliado: f.Conciliado,
+    Metodo: f.Metodo, Factura: f.Factura, Codigo: f.Codigo, Conciliado: f.Conciliado,
   })), [filas]);
 
   const plan = useMemo(() => finBatchPlan(entradas, data.cuentas, data.categorias, data.movimientos, {
@@ -114,7 +114,7 @@ export default function FinCargaLote({
         <table className="fin-batch-table">
           <thead><tr>
             <th>#</th><th>Fecha</th><th>Cuenta</th><th>Tipo</th><th>Monto Bs</th><th>Referencia</th>
-            <th>Concepto</th><th>Contraparte</th><th>Método</th><th>Categoría</th><th>Conciliado</th><th></th>
+            <th>Concepto</th><th>Contraparte</th><th>Método</th><th>N° Factura</th><th>Categoría</th><th>Conciliado</th><th></th>
           </tr></thead>
           <tbody>{filas.map((f, i) => {
             const errores = erroresPorFila.get(i + 1);
@@ -128,6 +128,7 @@ export default function FinCargaLote({
               <td><input type="text" value={f.Concepto} onChange={e => actualizar(f.key, "Concepto", e.target.value)} /></td>
               <td><input type="text" value={f.Contraparte} onChange={e => actualizar(f.key, "Contraparte", e.target.value)} /></td>
               <td><select value={f.Metodo} onChange={e => actualizar(f.key, "Metodo", e.target.value)}><option value="">Sin indicar</option>{PAYMENT_METHODS.map(m => <option key={m}>{m}</option>)}</select></td>
+              <td><input type="text" value={f.Factura} onChange={e => actualizar(f.key, "Factura", e.target.value)} /></td>
               <td><select value={f.Codigo} onChange={e => actualizar(f.key, "Codigo", e.target.value)}>
                 <option value="">Sin clasificar</option>
                 {data.categorias.filter(c => c.Tipo === f.Tipo).map(c => <option key={c.Codigo} value={c.Codigo}>{c.Codigo} · {c.Nombre}</option>)}
